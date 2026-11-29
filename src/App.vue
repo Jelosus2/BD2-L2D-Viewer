@@ -4,6 +4,7 @@ import type { CutscenePreviewEntry } from "@/data/loadCutscenePreviewIndex";
 import icons from "@/utils/charIcons";
 import SettingsModal from "@/components/SettingsModal.vue";
 import ChangelogModal from "@/components/ChangelogModal.vue";
+import ModelLoading from "@/components/ModelLoading.vue";
 import PlusIcon from "@/components/icons/PlusIcon.vue";
 import BgUploadIcon from "@/components/icons/BgUploadIcon.vue";
 import KoFiIcon from "@/components/icons/KoFiIcon.vue";
@@ -18,6 +19,7 @@ import LayerSelectIcon from "@/components/icons/LayerSelectIcon.vue";
 
 import { loadStandingPreviewIndex, type StandingPreviewEntry } from "@/data/loadStandingPreviewIndex";
 import { loadUltimateOptions } from "@/data/loadUltimateOptions";
+import { loadFatedGuestOptions, type FatedGuestOption } from "@/data/loadFatedGuestOptions";
 import { useStandingPlayer } from "@/composables/useStandingPlayer";
 import { useCutscenePlayer } from "@/composables/useCutscenePlayer";
 import { useViewerStore } from "@/stores/viewerStore";
@@ -40,27 +42,43 @@ const ultimateById = ref(new Map<string, CutscenePreviewEntry[]>());
 const ultimateOnly = ref(false);
 const position = ref(0);
 const scrubbing = ref(false);
+const fatedById = ref(new Map<string, FatedGuestOption[]>());
+const fatedOnly = ref(false);
+const animationSearch = ref("");
 
 let request: AbortController | undefined;
 
 const selected = computed(() => items.value.find((item) => item.id === store.selectedId));
 const ultimateOptions = computed(() => ultimateById.value.get(store.selectedId) ?? []);
 const isUltimate = computed(() => store.mode === "ultimate");
-const standingEntry = computed(() => isUltimate.value ? undefined : selected.value);
-const ultimateEntry = computed(() => isUltimate.value ? ultimateOptions.value.find((item) => item.id === store.ultimateId) : undefined);
+const isDating = computed(() => store.mode === "dating");
+const isCinematic = computed(() => store.mode !== "character");
+const fatedOptions = computed(() => fatedById.value.get(store.selectedId) ?? []);
+
+const filteredFatedOptions = computed(() => {
+    const terms = animationSearch.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+
+    return fatedOptions.value.filter((option) => terms.every((term) => option.label.toLowerCase().includes(term)));
+});
+
+const standingEntry = computed(() => isCinematic.value ? undefined : selected.value);
+const cinematicEntry = computed(() => isDating.value
+    ? fatedOptions.value.find((item) => item.id === store.fatedId)
+    : isUltimate.value ? ultimateOptions.value.find((item) => item.id === store.ultimateId) : undefined);
+
 const standing = useStandingPlayer(host, standingEntry);
-const cutscene = useCutscenePlayer(host, ultimateEntry);
-const status = computed(() => isUltimate.value ? cutscene.status.value : standing.status.value);
-const error = computed(() => isUltimate.value ? cutscene.error.value : standing.error.value);
+const cutscene = useCutscenePlayer(host, cinematicEntry);
+const status = computed(() => isCinematic.value ? cutscene.status.value : standing.status.value);
+const error = computed(() => isCinematic.value ? cutscene.error.value : standing.error.value);
 const { animations, skins, voiceLoading } = standing;
 const ready = computed(() => status.value === "Ready");
-const playing = computed(() => isUltimate.value ? cutscene.state.value.playing : store.playing);
+const playing = computed(() => isCinematic.value ? cutscene.state.value.playing : store.playing);
 const duration = computed(() => cutscene.state.value.duration);
 
 const player = {
-    reload: () => isUltimate.value ? cutscene.reload() : standing.reload(),
-    zoomBy: (factor: number) => isUltimate.value ? cutscene.zoomBy(factor) : standing.zoomBy(factor),
-    resetView: () => isUltimate.value ? cutscene.resetView() : standing.resetView()
+    reload: () => isCinematic.value ? cutscene.reload() : standing.reload(),
+    zoomBy: (factor: number) => isCinematic.value ? cutscene.zoomBy(factor) : standing.zoomBy(factor),
+    resetView: () => isCinematic.value ? cutscene.resetView() : standing.resetView()
 };
 
 const filtered = computed(() => {
@@ -70,6 +88,8 @@ const filtered = computed(() => {
         if (category.value !== "all" && item.kind !== category.value)
             return false;
         if (ultimateOnly.value && !ultimateById.value.has(item.id))
+            return false;
+        if (fatedOnly.value && !fatedById.value.has(item.id))
             return false;
 
         const oldIds = Object.keys(aliases.value).filter((id) => aliases.value[id] === item.id);
@@ -85,7 +105,14 @@ function selectModel(id: string) {
 }
 
 function selectMode(value: string) {
-    if (value === "ultimate" && ultimateOptions.value.length > 0)
+    animationSearch.value = "";
+
+    if (value === "dating" && fatedOptions.value.length > 0)
+    {
+        store.fatedId = fatedOptions.value[0].id;
+        store.mode = "dating";
+    }
+    else if (value === "ultimate" && ultimateOptions.value.length > 0)
     {
         store.ultimateId = ultimateOptions.value[0].id;
         store.mode = "ultimate";
@@ -114,10 +141,11 @@ function selectUltimate(id: string) {
 function resetFilters() {
     category.value = "all";
     ultimateOnly.value = false;
+    fatedOnly.value = false;
 }
 
 function toggle() {
-    if (isUltimate.value)
+    if (isCinematic.value)
         void cutscene.toggle();
     else
         store.playing = !store.playing;
@@ -140,7 +168,10 @@ async function initialize() {
         const index = await loadStandingPreviewIndex(current.signal);
         current.signal.throwIfAborted();
 
-        const options = await loadUltimateOptions(index, current.signal);
+        const [options, fated] = await Promise.all([
+            loadUltimateOptions(index, current.signal),
+            loadFatedGuestOptions(index, current.signal)
+        ]);
         current.signal.throwIfAborted();
 
         const params = new URLSearchParams(window.location.search);
@@ -153,16 +184,21 @@ async function initialize() {
         const loop = choices.find((item) => item.variant === "loop");
         const choice = choices.find((item) => item.id === requested) ?? (requested === "loop" ? loop : full);
         const ultimate = params.get("type") === "ultimate" && choice !== undefined;
+        const fatedChoices = fated.get(selectedId) ?? [];
+        const fatedChoice = fatedChoices.find((item) => item.id === requested || item.animation === requested) ?? fatedChoices[0];
+        const dating = params.get("type") === "dating" && fatedChoice !== undefined;
 
         store.$patch({
             selectedId,
-            mode: ultimate ? "ultimate" : "character",
+            mode: dating ? "dating" : ultimate ? "ultimate" : "character",
+            fatedId: dating ? fatedChoice.id : "",
             ultimateId: ultimate ? choice.id : "",
-            animation: ultimate ? "" : params.get("anim") ?? "",
-            skin: ultimate ? "" : params.get("skin") ?? ""
+            animation: ultimate || dating ? "" : params.get("anim") ?? "",
+            skin: ultimate || dating ? "" : params.get("skin") ?? ""
         });
 
         ultimateById.value = options;
+        fatedById.value = fated;
         aliases.value = index.aliases;
         items.value = index.items;
     }
@@ -178,11 +214,11 @@ watch(() => cutscene.state.value.time, (time) => {
         position.value = time;
 });
 
-watch(ultimateEntry, () => {
+watch(cinematicEntry, () => {
     scrubbing.value = false;
 }, { flush: "sync" });
 
-watch([() => store.selectedId, () => store.animation, () => store.skin, () => store.mode, () => store.ultimateId], () => {
+watch([() => store.selectedId, () => store.animation, () => store.skin, () => store.mode, () => store.ultimateId, () => store.fatedId], () => {
     if (!selected.value)
         return;
 
@@ -190,7 +226,10 @@ watch([() => store.selectedId, () => store.animation, () => store.skin, () => st
     url.searchParams.set("char", store.selectedId);
     url.searchParams.set("type", store.mode);
 
-    for (const [key, value] of [["anim", isUltimate.value ? store.ultimateId : store.animation], ["skin", isUltimate.value ? "" : store.skin]])
+    for (const [key, value] of [
+        ["anim", isDating.value ? store.fatedId : isUltimate.value ? store.ultimateId : store.animation],
+        ["skin", isCinematic.value ? "" : store.skin]
+    ])
     {
         if (value)
             url.searchParams.set(key, value);
@@ -231,7 +270,7 @@ onBeforeUnmount(() => request?.abort());
                     <button type="button" title="Layers are not yet available" disabled>Layers</button>
                 </div>
 
-                <label class="field flex flex-col gap-2">
+                <label v-if="!isDating" class="field flex flex-col gap-2">
                     Skins
                     <select v-model="store.skin" :disabled="!ready || isUltimate" aria-label="Skin">
                         <option value="">default</option>
@@ -241,8 +280,14 @@ onBeforeUnmount(() => request?.abort());
 
                 <div class="animation-section flex min-h-0 flex-1 flex-col gap-2">
                     <span>Animations</span>
+                    <input v-if="isDating" v-model="animationSearch" class="animation-search" type="search" placeholder="Search animations..." aria-label="Search animations">
+
                     <div class="animation-list overflow-y-auto sidebar-scroll" role="group" aria-label="Animations">
-                        <template v-if="isUltimate">
+                        <template v-if="isDating">
+                            <button v-for="option in filteredFatedOptions" :key="option.id" type="button" :aria-pressed="store.fatedId === option.id" @click="store.fatedId = option.id; mobileOpen = false">{{ option.label }}</button>
+                            <p v-if="!filteredFatedOptions.length">No animations found.</p>
+                        </template>
+                        <template v-else-if="isUltimate">
                             <button v-for="option in ultimateOptions" :key="option.id" type="button" :aria-pressed="store.ultimateId === option.id" @click="selectUltimate(option.id)">{{ optionLabel(option) }}</button>
                         </template>
                         <template v-else>
@@ -258,7 +303,7 @@ onBeforeUnmount(() => request?.abort());
                         <select :value="store.mode" aria-label="Animation category" @change="selectMode(($event.target as HTMLSelectElement).value)">
                             <option value="character">Character</option>
                             <option value="ultimate" :disabled="!ultimateOptions.length">Ultimate</option>
-                            <option value="dating" disabled>Fated Guest</option>
+                            <option value="dating" :disabled="!fatedOptions.length">Fated Guest</option>
                         </select>
                     </label>
 
@@ -305,12 +350,13 @@ onBeforeUnmount(() => request?.abort());
                         <button type="button" :disabled="!ready" aria-label="Zoom in" @click="player.zoomBy(1.2)"><PlusIcon /></button>
                     </div>
 
-                    <div v-if="!ready" class="message absolute inset-0 z-20 flex flex-wrap items-center justify-center gap-4 bg-gray-900 p-4" role="status">
-                        {{ error || catalogError || "Loading model…" }}
-                        <button v-if="error" type="button" @click="player.reload">Retry model</button>
-                    </div>
+                    <ModelLoading
+                        v-if="!ready"
+                        :error="error || catalogError"
+                        @retry="player.reload"
+                    />
 
-                    <template v-if="isUltimate && ready">
+                    <template v-if="isCinematic && ready">
                         <input
                             v-if="duration !== null"
                             v-model.number="position"
@@ -337,7 +383,7 @@ onBeforeUnmount(() => request?.abort());
             <aside class="character-sidebar flex min-h-0 min-w-0 flex-col bg-gray-800" aria-label="Standing models">
                 <div class="search-row mb-2 flex gap-2">
                     <input v-model="search" type="search" placeholder="Search..." aria-label="Search models">
-                    <button type="button" aria-label="Filter characters" :class="{ filtered: category !== 'all' || ultimateOnly }" @click="filtersDialog?.showModal()">
+                    <button type="button" aria-label="Filter characters" :class="{ filtered: category !== 'all' || ultimateOnly || fatedOnly }" @click="filtersDialog?.showModal()">
                         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M6 12h12M10 19h4" /></svg>
                     </button>
                 </div>
@@ -351,6 +397,7 @@ onBeforeUnmount(() => request?.abort());
                     <button v-for="item in filtered" :key="item.id" class="character-row flex min-h-20 w-full items-center gap-2 rounded p-2 text-left" type="button" :aria-pressed="item.id === store.selectedId" @click="selectModel(item.id)">
                         <img :src="icons[item.id] || icons.unknown" class="size-16 shrink-0 rounded-full object-cover" alt="" width="64" height="64" loading="lazy" decoding="async">
                         <span class="min-w-0 text-lg">{{ item.label }}</span>
+                        <span v-if="fatedById.has(item.id)" class="ml-auto shrink-0 rounded bg-blue-500 px-2 text-xs font-bold">FG</span>
                         <span v-if="ultimateById.has(item.id)" class="ml-auto shrink-0 rounded bg-purple-500 px-2 text-xs font-bold">U</span>
                     </button>
                     <p v-if="items.length && !filtered.length">No characters found.</p>
@@ -360,10 +407,11 @@ onBeforeUnmount(() => request?.abort());
 
         <dialog ref="filtersDialog" class="filters m-auto rounded border border-gray-700 bg-gray-800 p-4 text-white" aria-labelledby="filters-title">
             <h2 id="filters-title" class="mb-4 text-lg font-semibold">Filters</h2>
+            <button type="button" :aria-pressed="fatedOnly" @click="fatedOnly = !fatedOnly">Fated Guests</button>
             <button type="button" :aria-pressed="ultimateOnly" @click="ultimateOnly = !ultimateOnly">Ultimate animations</button>
             <button type="button" :aria-pressed="category === 'character'" @click="category = category === 'character' ? 'all' : 'character'">Playable characters</button>
             <button type="button" :aria-pressed="category === 'npc'" @click="category = category === 'npc' ? 'all' : 'npc'">NPCs &amp; dialogue</button>
-            <button type="button" :disabled="category === 'all' && !ultimateOnly" @click="resetFilters">Reset filters</button>
+            <button type="button" :disabled="category === 'all' && !ultimateOnly && !fatedOnly" @click="resetFilters">Reset filters</button>
             <button type="button" @click="filtersDialog?.close()">Close</button>
         </dialog>
 
@@ -416,11 +464,17 @@ svg {
 }
 
 select,
-.search-row input {
+.search-row input,
+.animation-search {
     min-width: 0;
     width: 100%;
     background: #374151;
     color: white;
+}
+
+.animation-search {
+    padding: 0.5rem;
+    border-radius: 0.25rem;
 }
 
 .speed-control input {

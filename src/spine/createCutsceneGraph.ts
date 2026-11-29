@@ -433,7 +433,7 @@ export function createCutsceneGraph(scene: CutsceneScene, resources: SceneMedia)
                     for (const mix of settings.mixes)
                         spine.state.data.setMix(mix.from, mix.to, mix.seconds);
 
-                    spine.initializePose(component.initialAnimation, component.initialLoop, component.initialMixSeconds);
+                    spine.initializePose(component.initialAnimation, component.initialLoop, component.initialMixSeconds, component.initialTracks);
                 }
                 else if (component.kind === "image" && media.kind === "image")
                 {

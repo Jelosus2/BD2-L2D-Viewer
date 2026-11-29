@@ -1,4 +1,5 @@
 import type { CutscenePreviewEntry } from "@/data/loadCutscenePreviewIndex";
+import type { CutsceneScene } from "@/data/loadCutsceneScene";
 import type { CutscenePreview, CutscenePreviewSnapshot } from "@/scene/createCutscenePreview";
 import type { Ref } from "vue";
 
@@ -15,22 +16,42 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
     const error = ref("");
     const state = ref<CutscenePreviewSnapshot>({ time: 0, duration: null, playing: false });
     const selectionVersion = ref(0);
+    const scenes = new Map<string, CutsceneScene>();
 
-    let controller: AbortController | undefined;
+    let lifetime: AbortController | undefined;
+    let request: AbortController | undefined;
+    let element: HTMLElement | undefined;
     let player: CutscenePreview | undefined;
+    let creating: Promise<CutscenePreview> | undefined;
+    let currentScene: CutsceneScene | undefined;
+
+    function invalidate() {
+        request?.abort();
+        request = undefined;
+        player?.pause();
+
+        status.value = "Loading";
+        state.value = { time: 0, duration: null, playing: false };
+    }
 
     function close() {
-        controller?.abort();
-        controller = undefined;
+        request?.abort();
+        request = undefined;
+        lifetime?.abort();
+        lifetime = undefined;
         player?.dispose();
         player = undefined;
+        creating = undefined;
+        currentScene = undefined;
+        element = undefined;
+        scenes.clear();
 
         status.value = "Loading";
         state.value = { time: 0, duration: null, playing: false };
     }
 
     function fail(reason: unknown, current: AbortController) {
-        if (controller !== current || current.signal.aborted)
+        if (request !== current || current.signal.aborted)
             return;
 
         close();
@@ -40,8 +61,9 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
     }
 
     async function control(action: (current: CutscenePreview) => void | Promise<void>) {
-        const current = controller;
-        if (!player || !current)
+        const current = request;
+
+        if (!player || !current || status.value !== "Ready")
             return;
 
         try
@@ -54,43 +76,95 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
         }
     }
 
-    async function reload(preserve = false) {
-        const previous = preserve ? { ...state.value } : undefined;
-
-        close();
-        error.value = "";
-
-        const element = host.value;
-        const selected = entry.value;
-
-        if (!element || !selected)
+    async function load(preserve = false) {
+        if (preserve && status.value === "Ready" && currentScene?.timeline.audioCues.length === 0)
             return;
 
+        const previous = preserve && status.value === "Ready" ? { ...state.value } : undefined;
+
+        invalidate();
+        error.value = "";
+
+        const target = host.value;
+        const selected = entry.value;
+
+        if (!target || !selected)
+        {
+            close();
+            return;
+        }
+
+        if (element !== target)
+            close();
+
+        element = target;
+        lifetime ??= new AbortController();
+
+        const owner = lifetime;
         const current = new AbortController();
-        controller = current;
+        const abort = () => current.abort(owner.signal.reason);
+
+        owner.signal.addEventListener("abort", abort, { once: true });
+        request = current;
+
+        const language = settings.audioLanguage;
 
         try
         {
-            const { scene } = await loadCutsceneScene(selected.catalogUrl, current.signal, selected.variant);
-            current.signal.throwIfAborted();
+            const key = `${selected.catalogUrl}:${selected.variant}`;
+            let scene = scenes.get(key);
 
-            const created = await createCutscenePreview(element, scene, current.signal, (snapshot) => {
-                if (controller === current && !current.signal.aborted)
-                    state.value = snapshot;
-            }, (reason) => fail(reason, current), settings.audioLanguage);
-
-            if (controller !== current || current.signal.aborted)
+            if (!scene)
             {
-                created.dispose();
-                return;
+                scene = (await loadCutsceneScene(selected.catalogUrl, current.signal, selected.variant)).scene;
+                current.signal.throwIfAborted();
+
+                scenes.set(key, scene);
+
+                if (scenes.size > 32)
+                    scenes.delete(scenes.keys().next().value!);
+            }
+            else
+            {
+                scenes.delete(key);
+                scenes.set(key, scene);
             }
 
-            player = created;
+            current.signal.throwIfAborted();
+
+            if (!creating)
+            {
+                creating = createCutscenePreview(target, scene, owner.signal, (snapshot) => {
+                    if (lifetime === owner && status.value === "Ready")
+                        state.value = snapshot;
+                }, (reason) => {
+                    if (lifetime === owner && request)
+                        fail(reason, request);
+                }, language).then((created) => {
+                    if (lifetime !== owner || owner.signal.aborted)
+                    {
+                        created.dispose();
+                        throw owner.signal.reason;
+                    }
+
+                    player = created;
+                    return created;
+                });
+            }
+
+            const created = await creating;
+            current.signal.throwIfAborted();
+
+            await created.setScene(scene, current.signal, language);
+            current.signal.throwIfAborted();
+
             created.setSpeed(store.speed);
 
-            if (previous)
+            if (previous && created.snapshot.duration !== null)
                 created.seek(previous.time);
 
+            currentScene = scene;
+            state.value = created.snapshot;
             status.value = "Ready";
 
             if (previous?.playing)
@@ -100,15 +174,25 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
         {
             fail(reason, current);
         }
+        finally
+        {
+            owner.signal.removeEventListener("abort", abort);
+        }
     }
 
+    watch(() => store.selectedId, close, { flush: "sync" });
+
     watch(entry, () => {
-        close();
+        if (entry.value)
+            invalidate();
+        else
+            close();
+
         selectionVersion.value++;
     }, { flush: "sync" });
 
     watch([host, selectionVersion, () => settings.audioLanguage], (value, previous) => {
-        void reload(entry.value !== undefined && value[1] === previous?.[1]);
+        void load(entry.value !== undefined && value[1] === previous?.[1] && value[0] === previous?.[0]);
     }, { immediate: true, flush: "post" });
 
     watch(() => store.speed, (value) => {
@@ -121,7 +205,10 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
         status,
         error,
         state,
-        reload: () => reload(),
+        reload: () => {
+            close();
+            return load();
+        },
         toggle: () => control((current) => state.value.playing ? current.pause() : current.play()),
         seek: (time: number) => control((current) => current.seek(time)),
         zoomBy: (factor: number) => { void control((current) => current.zoomBy(factor)); },

@@ -1,11 +1,12 @@
-import type { SkeletonData } from "@esotericsoftware/spine-pixi-v7";
 import type { CutsceneScene } from "@/data/loadCutsceneScene";
 import type { SceneMedia } from "./loadSceneMedia";
 import type { ImageMedia, SpineMedia } from "@/types/media";
+import type { createSceneMediaPool } from "@/scene/createSceneMediaPool";
+import type { SkeletonData } from "@esotericsoftware/spine-pixi-v7";
 
 import { loadSceneMedia } from "./loadSceneMedia";
 
-export async function loadCutsceneMedia(scene: CutsceneScene, signal: AbortSignal): Promise<SceneMedia> {
+export async function loadCutsceneMedia(scene: CutsceneScene, signal: AbortSignal, pool?: ReturnType<typeof createSceneMediaPool>): Promise<SceneMedia> {
     const visualMedia: Record<string, ImageMedia | SpineMedia> = {};
 
     for (const [id, media] of Object.entries(scene.media))
@@ -20,7 +21,11 @@ export async function loadCutsceneMedia(scene: CutsceneScene, signal: AbortSigna
             .map((component) => component.mediaId)
     ));
 
-    const resources = await loadSceneMedia(visualMedia, signal, rawSpineMedia);
+    const resources = await (
+        pool
+            ? pool.load(visualMedia, signal, rawSpineMedia)
+            : loadSceneMedia(visualMedia, signal, rawSpineMedia)
+    );
 
     try
     {

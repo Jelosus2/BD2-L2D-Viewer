@@ -35,6 +35,8 @@ export function createSpineTrackBinding(spine: Spine, track: SpineTrack): SpineT
     const clips = structuredClone(track.clips).map((clip) => {
         if (!spine.skeleton.data.findAnimation(clip.animation))
             throw new Error(`Animation not found: ${clip.animation}`);
+        if (clip.skin !== undefined && !spine.skeleton.data.findSkin(clip.skin))
+            throw new Error(`Skin not found: ${clip.skin}`);
 
         return { clip, start: tick(clip.start), end: tick(clip.start + clip.duration) };
     });
@@ -78,6 +80,12 @@ export function createSpineTrackBinding(spine: Spine, track: SpineTrack): SpineT
 
     function start(clip: SpineClip, timeSeconds: number) {
         emptyEntry = null;
+
+        if (clip.skin !== undefined && spine.skeleton.skin?.name !== clip.skin)
+        {
+            spine.skeleton.setSkinByName(clip.skin);
+            spine.skeleton.setSlotsToSetupPose();
+        }
 
         const localTime = Math.max(0, timeSeconds - clip.start) * clip.speed + clip.clipIn;
         const trackTime = localTime * clip.speed;

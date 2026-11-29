@@ -16,9 +16,17 @@ export class SceneSpine extends Spine {
         this.skeleton.updateWorldTransform(Physics.update);
     }
 
-    initializePose(animation: string | null, loop: boolean, mixSeconds?: number): void {
+    initializePose(
+        animation: string | null,
+        loop: boolean,
+        mixSeconds?: number,
+        tracks: Array<{ animation: string; trackIndex: number; loop: boolean }> = []
+    ): void {
         if (animation !== null)
             this.state.setAnimation(0, animation, loop);
+
+        for (const track of tracks)
+            this.state.setAnimation(track.trackIndex, track.animation, track.loop);
 
         this.update(0);
         this.applyPose();

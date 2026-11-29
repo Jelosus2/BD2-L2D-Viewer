@@ -60,10 +60,11 @@ export function createCutsceneTimeline(scene: CutsceneScene, graph: CutsceneGrap
         if (
             (data.timeline.spineTracks.length > 0 && propertyPeriodTicks === undefined) ||
             data.timeline.activationTracks.length ||
-            data.timeline.audioCues.length || (propertyPeriodTicks === undefined && data.timeline.propertyTracks.length)
+            data.timeline.audioCues.some((cue) => cue.start !== 0 || cue.clipEndPolicy.mode !== "let-finish") ||
+            (propertyPeriodTicks === undefined && data.timeline.propertyTracks.length)
         )
         {
-            throw new Error("Continuous loops only support repeating property tracks.");
+            throw new Error("Continuous loops require supported visual tracks and finite audio starting at zero.");
         }
     }
     else
@@ -223,7 +224,7 @@ export function createCutsceneTimeline(scene: CutsceneScene, graph: CutsceneGrap
                 spine.skeleton.scaleX = component.flipX ? -1 : 1;
                 spine.skeleton.scaleY = component.flipY ? -1 : 1;
 
-                spine.initializePose(component.initialAnimation, component.initialLoop, component.initialMixSeconds);
+                spine.initializePose(component.initialAnimation, component.initialLoop, component.initialMixSeconds, component.initialTracks);
             }
         }
 

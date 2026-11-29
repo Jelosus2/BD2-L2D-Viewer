@@ -37,6 +37,11 @@ export interface SceneLayout {
     screenMatch?:
     | { mode: "match-width-or-height"; match: number }
     | { mode: "expand" | "shrink" };
+    presentation?: {
+        mode: "height";
+        referenceSize: Vec2;
+        landscapeReferenceSize: Vec2;
+    };
 }
 
 export interface ImageSlicing {
@@ -59,6 +64,7 @@ export type SceneComponent = {
             renderScale: number;
             initialAnimation: string | null;
             initialLoop: boolean;
+            initialTracks?: Array<{ animation: string; trackIndex: number; loop: boolean }>;
             startupSequence?: Array<{ animation: string; loop: boolean }>;
             pmaVertexColors?: true;
             timeScale?: number;
@@ -127,6 +133,7 @@ export interface SpineClip {
     pauseWithScene: boolean;
     thresholds: { attachment: number; event: number; drawOrder: number };
     startExclusive?: true;
+    skin?: string;
 }
 
 export interface SpineTrack {

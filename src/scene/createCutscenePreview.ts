@@ -6,6 +6,8 @@ import { createCutsceneGraph } from "@/spine/createCutsceneGraph";
 import { createCutsceneTimeline } from "@/scene/createCutsceneTimeline";
 import { loadCutsceneAudio } from "@/audio/loadCutsceneAudio";
 import { createCutsceneAudioPlayback } from "@/audio/createCutsceneAudioPlayback";
+import { createSceneMediaPool } from "./createSceneMediaPool";
+import { sceneGraphKey } from "./sceneGraphKey";
 import { Application, Renderer, Container } from "pixi.js";
 
 export interface CutscenePreviewSnapshot {
@@ -15,6 +17,7 @@ export interface CutscenePreviewSnapshot {
 }
 
 export interface CutscenePreview {
+    readonly snapshot: CutscenePreviewSnapshot;
     play(): Promise<void>;
     pause(): void;
     replay(): Promise<void>;
@@ -23,6 +26,7 @@ export interface CutscenePreview {
     setSpeed(value: number): void;
     zoomBy(factor: number): void;
     resetView(): void;
+    setScene(scene: CutsceneScene, signal: AbortSignal, language?: CutsceneVoiceLanguage): Promise<void>;
 }
 
 export async function createCutscenePreview(
@@ -34,6 +38,8 @@ export async function createCutscenePreview(
     language: CutsceneVoiceLanguage = "JP"
 ): Promise<CutscenePreview> {
     const controller = new AbortController();
+    const mediaPool = createSceneMediaPool();
+    const audioCache = new Map<string, AudioBuffer>();
     let resources: Awaited<ReturnType<typeof loadCutsceneMedia>> | undefined;
     let graph: ReturnType<typeof createCutsceneGraph> | undefined;
     let timeline: ReturnType<typeof createCutsceneTimeline> | undefined;
@@ -52,6 +58,8 @@ export async function createCutscenePreview(
     let wasHidden = document.hidden;
     let speed = 1;
     let removeInteraction: (() => void) | undefined;
+    let activeLoad: AbortController | undefined;
+    let graphKey: string | undefined;
 
     function dispose() {
         if (disposed)
@@ -60,6 +68,7 @@ export async function createCutscenePreview(
         disposed = true;
         commandVersion++;
 
+        activeLoad?.abort();
         cancelAnimationFrame(frame);
         observer?.disconnect();
         removeInteraction?.();
@@ -90,6 +99,9 @@ export async function createCutscenePreview(
 
         resources?.dispose();
         resources = undefined;
+
+        mediaPool.dispose();
+        audioCache.clear();
     }
 
     function publish() {
@@ -127,7 +139,10 @@ export async function createCutscenePreview(
     }
 
     function draw() {
-        app!.render();
+        if (!app || !timeline)
+            return;
+
+        app.render();
         publish();
     }
 
@@ -255,34 +270,6 @@ export async function createCutscenePreview(
     {
         signal.throwIfAborted();
 
-        const visualMedia = await loadCutsceneMedia(scene, controller.signal);
-
-        if (disposed)
-            visualMedia.dispose();
-        else
-            resources = visualMedia;
-
-        controller.signal.throwIfAborted();
-
-        if (scene.timeline.audioCues.length > 0)
-        {
-            audioContext = new AudioContext();
-
-            const decoded = await loadCutsceneAudio(scene, language, audioContext, controller.signal);
-
-            if (disposed)
-                decoded.dispose();
-            else
-                audioResources = decoded;
-
-            controller.signal.throwIfAborted();
-            audio = createCutsceneAudioPlayback(scene.timeline.audioCues, decoded.buffers, audioContext);
-        }
-
-        graph = createCutsceneGraph(scene, visualMedia);
-        timeline = createCutsceneTimeline(scene, graph);
-        timeline.pause();
-
         app = new Application<HTMLCanvasElement>({
             autoStart: false,
             sharedTicker: false,
@@ -296,18 +283,13 @@ export async function createCutscenePreview(
         if (!(renderer instanceof Renderer))
             throw new Error("Cutscene preview requires WebGL rendering.");
 
-        for (const texture of visualMedia.textures)
-        {
-            controller.signal.throwIfAborted();
-            renderer.texture.bind(texture);
-        }
+        const textureSystem = renderer.texture;
 
         const application = app;
         const camera = new Container();
         const view = { x: 0, y: 0, zoom: 1 };
 
         application.stage.addChild(camera);
-        camera.addChild(graph.root);
 
         function updateCamera() {
             camera.pivot.set(host.clientWidth / 2, host.clientHeight / 2);
@@ -382,7 +364,7 @@ export async function createCutscenePreview(
         host.appendChild(app.view);
 
         function resize() {
-            if (disposed)
+            if (disposed || !graph)
                 return;
 
             const width = Math.max(1, host.clientWidth);
@@ -391,7 +373,16 @@ export async function createCutscenePreview(
                 ? scene.layout.landscapeReferenceSize ?? scene.layout.referenceSize
                 : scene.layout.referenceSize;
 
-            const ratios = [width / reference.x, height / reference.y];
+            const presentation = scene.layout.presentation;
+            const viewportReference = width >= height
+                ? presentation?.landscapeReferenceSize
+                : presentation?.referenceSize;
+
+            const viewportWidth = viewportReference
+                ? height * viewportReference.x / viewportReference.y
+                : width;
+
+            const ratios = [viewportWidth / reference.x, height / reference.y];
             const scale = scene.layout.screenMatch?.mode === "shrink"
                 ? Math.max(...ratios)
                 : Math.min(...ratios);
@@ -399,20 +390,180 @@ export async function createCutscenePreview(
             app!.renderer.resize(width, height);
             graph!.root.position.set(width / 2, height / 2);
             graph!.root.scale.set(scale);
-            graph!.resize({ x: width / scale, y: height / scale });
+            graph!.resize({ x: viewportWidth / scale, y: height / scale });
 
             updateCamera();
+        }
+
+        async function setScene(nextScene: CutsceneScene, selection: AbortSignal, nextLanguage: CutsceneVoiceLanguage = "JP") {
+            if (disposed)
+                throw new Error("Cutscene player has been disposed.");
+
+            selection.throwIfAborted();
+            activeLoad?.abort();
+
+            if (graph && scene === nextScene && language === nextLanguage && timeline?.time === 0 && !playing)
+                return;
+
+            const request = new AbortController();
+            activeLoad = request;
+
+            const abortRoot = () => request.abort(controller.signal.reason);
+            const abortSelection = () => request.abort(selection.reason);
+
+            controller.signal.addEventListener("abort", abortRoot, { once: true });
+            selection.addEventListener("abort", abortSelection, { once: true });
+
+            let nextResources: typeof resources;
+            let nextGraph: typeof graph;
+            let nextTimeline: typeof timeline;
+            let nextAudioResources: CutsceneAudioResources | undefined;
+            let nextAudio: typeof audio;
+            let reused = false;
+
+            commandVersion++;
+            audio?.pause();
+            audioRunning = false;
+            playing = false;
+            timeline?.pause();
+
+            try
+            {
+                controller.signal.throwIfAborted();
+                selection.throwIfAborted();
+
+                nextResources = await loadCutsceneMedia(nextScene, request.signal, mediaPool);
+                request.signal.throwIfAborted();
+
+                if (nextScene.timeline.audioCues.length > 0)
+                {
+                    audioContext ??= new AudioContext();
+                    nextAudioResources = await loadCutsceneAudio(nextScene, nextLanguage, audioContext, request.signal, audioCache);
+
+                    request.signal.throwIfAborted();
+
+                    const cues = nextScene.timeline.audioCues.filter((cue) => nextAudioResources!.buffers.has(cue.mediaId));
+                    nextAudio = cues.length > 0
+                        ? createCutsceneAudioPlayback(cues, nextAudioResources.buffers, audioContext)
+                        : undefined;
+                }
+
+                if (graph && scene === nextScene && language !== nextLanguage && timeline?.duration === null)
+                {
+                    audio?.dispose();
+                    audioResources?.dispose();
+                    nextResources.dispose();
+
+                    nextResources = undefined;
+                    audioResources = nextAudioResources;
+                    audio = nextAudio;
+                    nextAudioResources = undefined;
+                    nextAudio = undefined;
+                    language = nextLanguage;
+                    previous = undefined;
+                    last = performance.now();
+
+                    return;
+                }
+
+                const key = sceneGraphKey(nextScene);
+                reused = !!graph && key !== undefined && key === graphKey &&
+                    [...graph.spines.values()].every((spine) => spine.skeleton.data.physicsConstraints.length === 0);
+
+                if (reused)
+                {
+                    timeline!.dispose();
+                    timeline = undefined;
+
+                    for (const node of structuredClone(nextScene.nodes))
+                        Object.assign(graph!.nodes.get(node.id)!, node);
+
+                    nextGraph = graph;
+                }
+                else
+                {
+                    nextGraph = createCutsceneGraph(nextScene, nextResources);
+                }
+
+                nextTimeline = createCutsceneTimeline(nextScene, nextGraph!);
+                nextTimeline.pause();
+
+                for (const texture of nextResources.textures)
+                    textureSystem.bind(texture);
+
+                timeline?.dispose();
+
+                if (!reused)
+                {
+                    graph?.dispose();
+                    camera.addChild(nextGraph!.root);
+                }
+
+                audio?.dispose();
+                audioResources?.dispose();
+                resources?.dispose();
+
+                if (JSON.stringify(scene.layout) !== JSON.stringify(nextScene.layout))
+                    Object.assign(view, { x: 0, y: 0, zoom: 1 });
+
+                scene = nextScene;
+                language = nextLanguage;
+                graphKey = key;
+                graph = nextGraph;
+                timeline = nextTimeline;
+                resources = nextResources;
+                audioResources = nextAudioResources;
+                audio = nextAudio;
+                previous = undefined;
+
+                nextGraph = undefined;
+                nextTimeline = undefined;
+                nextResources = undefined;
+                nextAudioResources = undefined;
+                nextAudio = undefined;
+
+                last = performance.now();
+                resize();
+            }
+            catch (error)
+            {
+                nextAudio?.dispose();
+                nextAudioResources?.dispose();
+                nextTimeline?.dispose();
+
+                if (!reused)
+                    nextGraph?.dispose();
+
+                nextResources?.dispose();
+
+                if (reused)
+                    dispose();
+
+                throw error;
+            }
+            finally
+            {
+                controller.signal.removeEventListener("abort", abortRoot);
+                selection.removeEventListener("abort", abortSelection);
+
+                if (activeLoad === request)
+                    activeLoad = undefined;
+            }
         }
 
         observer = new ResizeObserver(resize);
         observer.observe(host);
 
-        resize();
+        await setScene(scene, signal, language);
         controller.signal.throwIfAborted();
         document.addEventListener("visibilitychange", visibility);
         visibility();
 
         return {
+            get snapshot() {
+                return { time: timeline!.time, duration: timeline!.duration, playing };
+            },
+            setScene,
             play() {
                 return start(false);
             },

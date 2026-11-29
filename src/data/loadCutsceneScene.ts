@@ -94,6 +94,14 @@ function parseScene(value: unknown, revision: string, isLoop: boolean): Cutscene
         const layout = parseLayout(raw.layout);
         const entries = array(raw.components).map((value): SceneComponent => {
             const component = parseComponent(value);
+
+            if (component.kind === "spine" && component.initialTracks)
+            {
+                check(isLoop && component.initialAnimation !== null && component.initialLoop &&
+                    new Set(component.initialTracks.map((track) => track.trackIndex)).size === component.initialTracks.length,
+                    "invalid initial Spine layers");
+            }
+
             check(component.kind !== "spine" || component.timeScale === undefined || isLoop, "per-instance Spine time scale requires a loop");
             check(layout.kind === "rect" || component.kind === "image" && component.worldSprite !== undefined, "visual component requires a RectTransform or a world SpriteRenderer mesh");
             check(!components.has(component.id), "duplicate component ID");
@@ -597,14 +605,21 @@ function parseScene(value: unknown, revision: string, isLoop: boolean): Cutscene
             gain: number(entry.gain, 0, 1),
             clipEndPolicy: {
                 mode: choice(object(entry.clipEndPolicy).mode, ["let-finish", "stop"]),
-            }
+            },
+            ...(entry.repeatEverySeconds === undefined ? {} : {
+                repeatEverySeconds: number(entry.repeatEverySeconds, 1 / 120)
+            })
         };
+
+        check(cue.repeatEverySeconds === undefined || isLoop && asset.role === "effect" &&
+            cue.start === 0 && cue.offsetSeconds === 0 && cue.clipEndPolicy.mode === "let-finish",
+            "repeating audio requires an initial loop effect");
 
         check(cue.start >= previousAudioStart, "unordered audio cues");
         number(cue.start + cue.sourceWindowSeconds);
 
         for (const variant of Object.values(asset.variants))
-            check(variant?.state === "ready" && cue.offsetSeconds < variant.durationSeconds, "audio offset exceeds recording");
+            check(variant !== undefined && (variant.state === "unavailable" || cue.offsetSeconds < variant.durationSeconds), "audio offset exceeds recording");
 
         audioIds.add(id);
         usedMedia.add(mediaId);
@@ -625,7 +640,8 @@ function parseScene(value: unknown, revision: string, isLoop: boolean): Cutscene
     let durationSeconds: number | null = null;
     if (isLoop)
     {
-        check(timeline.durationSeconds === null && activationTracks.length === 0 && audioCues.length === 0,
+        check(timeline.durationSeconds === null && activationTracks.length === 0 &&
+            audioCues.every((cue) => cue.start === 0 && cue.clipEndPolicy.mode === "let-finish"),
             "loop contains unsupported timeline tracks");
 
         check(propertyPeriodSeconds === undefined
@@ -795,7 +811,14 @@ function parseScene(value: unknown, revision: string, isLoop: boolean): Cutscene
             referenceSize: vector(rawLayout.referenceSize, Number.MIN_VALUE),
             landscapeReferenceSize,
             referencePixelsPerUnit: number(rawLayout.referencePixelsPerUnit, Number.MIN_VALUE),
-            screenMatch: { mode }
+            screenMatch: { mode },
+            ...(rawLayout.presentation === undefined ? {} : {
+                presentation: {
+                    mode: choice(object(rawLayout.presentation).mode, ["height"]),
+                    referenceSize: vector(object(rawLayout.presentation).referenceSize, Number.MIN_VALUE),
+                    landscapeReferenceSize: vector(object(rawLayout.presentation).landscapeReferenceSize, Number.MIN_VALUE)
+                }
+            })
         },
         ...(layoutProfiles === undefined ? {} : { layoutProfiles }),
         media: Object.fromEntries(media),
@@ -905,6 +928,16 @@ function parseComponent(value: unknown): SceneComponent {
         renderScale: number(entry.renderScale, Number.MIN_VALUE),
         initialAnimation: entry.initialAnimation === null ? null : text(entry.initialAnimation),
         initialLoop: boolean(entry.initialLoop),
+        ...(entry.initialTracks === undefined ? {} : {
+            initialTracks: array(entry.initialTracks).map((value) => {
+                const track = object(value);
+                const trackIndex = integer(track.trackIndex, 1);
+
+                check(trackIndex <= 2 && track.loop === true, "invalid initial Spine track");
+
+                return { animation: text(track.animation), trackIndex, loop: true };
+            })
+        }),
         ...(entry.initialMixSeconds === undefined ? {} : {
             initialMixSeconds: number(entry.initialMixSeconds, Number.MIN_VALUE)
         }),
@@ -1019,6 +1052,13 @@ function parseAudioMedia(entry: Record<string, unknown>): AudioMedia {
         role,
         variants: Object.fromEntries(languages.map((language) => {
             const variant = object(variants[language]);
+
+            if (variant.state === "unavailable")
+            {
+                check(role === "voice" && language === "JP" && variant.reason === "native-language-disabled", "unsupported unavailable audio variant");
+                return [language, { state: "unavailable" as const, reason: "native-language-disabled" }];
+            }
+
             check(variant.state === "ready", "prototype requires prepared audio");
 
             return [language, {
@@ -1039,6 +1079,7 @@ function parseClip(value: unknown): SpineClip {
     return {
         id: text(entry.id),
         animation: text(entry.animation),
+        ...(entry.skin === undefined ? {} : { skin: text(entry.skin) }),
         start: number(entry.start, 0),
         ...(entry.startExclusive === true ? { startExclusive: true as const } : {}),
         duration: number(entry.duration, Number.MIN_VALUE),

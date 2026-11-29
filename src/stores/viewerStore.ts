@@ -3,7 +3,8 @@ import { defineStore } from "pinia";
 export const useViewerStore = defineStore("viewer", {
     state: () => ({
         selectedId: "",
-        mode: "character" as "character" | "ultimate",
+        mode: "character" as "character" | "ultimate" | "dating",
+        fatedId: "",
         ultimateId: "",
         animation: "",
         skin: "",
@@ -18,6 +19,7 @@ export const useViewerStore = defineStore("viewer", {
             this.$patch({
                 selectedId: id,
                 mode: "character",
+                fatedId: "",
                 ultimateId: "",
                 animation: "",
                 skin: "",

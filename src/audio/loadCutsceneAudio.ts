@@ -9,7 +9,13 @@ export interface CutsceneAudioResources {
     dispose(): void;
 }
 
-export async function loadCutsceneAudio(scene: CutsceneScene, language: CutsceneVoiceLanguage, context: BaseAudioContext, signal: AbortSignal): Promise<CutsceneAudioResources> {
+export async function loadCutsceneAudio(
+    scene: CutsceneScene,
+    language: CutsceneVoiceLanguage,
+    context: BaseAudioContext,
+    signal: AbortSignal,
+    cache?: Map<string, AudioBuffer>
+): Promise<CutsceneAudioResources> {
     signal.throwIfAborted();
 
     if (language !== "JP" && language !== "KR")
@@ -28,11 +34,18 @@ export async function loadCutsceneAudio(scene: CutsceneScene, language: Cutscene
                 throw new Error(`Unsupported cutscene audio role: ${media.role}`);
 
             const variant = media.variants[media.role === "voice" ? language : "default"];
+
+            if (media.role === "voice" && language === "JP" && variant?.state === "unavailable" && variant.reason === "native-language-disabled")
+                continue;
+
             if (variant?.state !== "ready")
                 throw new Error(`Cutscene audio is not prepared: ${id}`);
 
-            const bytes = await readAsset(variant.file, signal);
-            const buffer = await context.decodeAudioData(bytes);
+            const key = `${variant.file.sha256}:${context.sampleRate}`;
+            let buffer = cache?.get(key);
+
+            if (!buffer)
+                buffer = await context.decodeAudioData(await readAsset(variant.file, signal));
 
             signal.throwIfAborted();
 
@@ -40,6 +53,23 @@ export async function loadCutsceneAudio(scene: CutsceneScene, language: Cutscene
                 throw new Error(`Decoded audio duration mismatch: ${id}`);
 
             buffers.set(id, buffer);
+
+            if (cache)
+            {
+                cache.delete(key);
+                cache.set(key, buffer);
+
+                let bytes = [...cache.values()].reduce((sum, item) => sum + item.length * item.numberOfChannels * 4, 0);
+
+                for (const [oldKey, item] of cache)
+                {
+                    if (bytes <= 64 * 1024 * 1024)
+                        break;
+
+                    cache.delete(oldKey);
+                    bytes -= item.length * item.numberOfChannels * 4;
+                }
+            }
         }
 
         signal.throwIfAborted();

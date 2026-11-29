@@ -35,6 +35,8 @@ coverage
 /public/assets/backgrounds/
 /public/assets/audio/
 /public/assets/scenes/
+/public/assets/fated-guests/
+/public/assets/ui/
 
 # Asset preparation workspace
 /.scene-updates/
