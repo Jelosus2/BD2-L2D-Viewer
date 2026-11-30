@@ -7,6 +7,7 @@ import SettingsModal from "@/components/SettingsModal.vue";
 import ChangelogModal from "@/components/ChangelogModal.vue";
 import ModelLoading from "@/components/ModelLoading.vue";
 import ScreenshotModal from "@/components/ScreenshotModal.vue";
+import AnimationExportModal from "@/components/AnimationExportModal.vue";
 import PlusIcon from "@/components/icons/PlusIcon.vue";
 import BgUploadIcon from "@/components/icons/BgUploadIcon.vue";
 import KoFiIcon from "@/components/icons/KoFiIcon.vue";
@@ -25,9 +26,9 @@ import { loadFatedGuestOptions, type FatedGuestOption } from "@/data/loadFatedGu
 import { useStandingPlayer } from "@/composables/useStandingPlayer";
 import { useCutscenePlayer } from "@/composables/useCutscenePlayer";
 import { useViewerStore } from "@/stores/viewerStore";
+import { useSettingsStore } from "@/stores/settingsStore";
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue";
 
-const store = useViewerStore();
 const host = ref<HTMLDivElement | null>(null);
 const items = ref<StandingPreviewEntry[]>([]);
 const aliases = ref<Record<string, string>>({});
@@ -49,15 +50,19 @@ const fatedOnly = ref(false);
 const animationSearch = ref("");
 const screenshotOpen = ref(false);
 const screenshotSize = ref({ width: 1, height: 1 });
+const animationExportOpen = ref(false);
+
+const viewerStore = useViewerStore();
+const settingsStore = useSettingsStore();
 
 let request: AbortController | undefined;
 
-const selected = computed(() => items.value.find((item) => item.id === store.selectedId));
-const ultimateOptions = computed(() => ultimateById.value.get(store.selectedId) ?? []);
-const isUltimate = computed(() => store.mode === "ultimate");
-const isDating = computed(() => store.mode === "dating");
-const isCinematic = computed(() => store.mode !== "character");
-const fatedOptions = computed(() => fatedById.value.get(store.selectedId) ?? []);
+const selected = computed(() => items.value.find((item) => item.id === viewerStore.selectedId));
+const ultimateOptions = computed(() => ultimateById.value.get(viewerStore.selectedId) ?? []);
+const isUltimate = computed(() => viewerStore.mode === "ultimate");
+const isDating = computed(() => viewerStore.mode === "dating");
+const isCinematic = computed(() => viewerStore.mode !== "character");
+const fatedOptions = computed(() => fatedById.value.get(viewerStore.selectedId) ?? []);
 
 const filteredFatedOptions = computed(() => {
     const terms = animationSearch.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -67,8 +72,8 @@ const filteredFatedOptions = computed(() => {
 
 const standingEntry = computed(() => isCinematic.value ? undefined : selected.value);
 const cinematicEntry = computed(() => isDating.value
-    ? fatedOptions.value.find((item) => item.id === store.fatedId)
-    : isUltimate.value ? ultimateOptions.value.find((item) => item.id === store.ultimateId) : undefined);
+    ? fatedOptions.value.find((item) => item.id === viewerStore.fatedId)
+    : isUltimate.value ? ultimateOptions.value.find((item) => item.id === viewerStore.ultimateId) : undefined);
 
 const standing = useStandingPlayer(host, standingEntry);
 const cutscene = useCutscenePlayer(host, cinematicEntry);
@@ -76,7 +81,7 @@ const status = computed(() => isCinematic.value ? cutscene.status.value : standi
 const error = computed(() => isCinematic.value ? cutscene.error.value : standing.error.value);
 const { animations, skins, voiceLoading } = standing;
 const ready = computed(() => status.value === "Ready");
-const playing = computed(() => isCinematic.value ? cutscene.state.value.playing : store.playing);
+const playing = computed(() => isCinematic.value ? cutscene.state.value.playing : viewerStore.playing);
 const duration = computed(() => cutscene.state.value.duration);
 
 const player = {
@@ -104,7 +109,7 @@ const filtered = computed(() => {
 });
 
 function selectModel(id: string) {
-    store.select(id);
+    viewerStore.select(id);
     mobileOpen.value = false;
 }
 
@@ -113,17 +118,17 @@ function selectMode(value: string) {
 
     if (value === "dating" && fatedOptions.value.length > 0)
     {
-        store.fatedId = fatedOptions.value[0].id;
-        store.mode = "dating";
+        viewerStore.fatedId = fatedOptions.value[0].id;
+        viewerStore.mode = "dating";
     }
     else if (value === "ultimate" && ultimateOptions.value.length > 0)
     {
-        store.ultimateId = ultimateOptions.value[0].id;
-        store.mode = "ultimate";
+        viewerStore.ultimateId = ultimateOptions.value[0].id;
+        viewerStore.mode = "ultimate";
     }
     else
     {
-        store.mode = "character";
+        viewerStore.mode = "character";
     }
 
     mobileOpen.value = false;
@@ -138,7 +143,7 @@ function optionLabel(option: CutscenePreviewEntry) {
 }
 
 function selectUltimate(id: string) {
-    store.ultimateId = id;
+    viewerStore.ultimateId = id;
     mobileOpen.value = false;
 }
 
@@ -152,7 +157,7 @@ function toggle() {
     if (isCinematic.value)
         void cutscene.toggle();
     else
-        store.playing = !store.playing;
+        viewerStore.playing = !viewerStore.playing;
 }
 
 function seek() {
@@ -179,7 +184,7 @@ async function initialize() {
         current.signal.throwIfAborted();
 
         const params = new URLSearchParams(window.location.search);
-        const id = params.get("char") ?? store.selectedId;
+        const id = params.get("char") ?? viewerStore.selectedId;
         const canonical = index.aliases[id] ?? id;
         const selectedId = index.items.some((item) => item.id === canonical) ? canonical : index.defaultId;
         const choices = options.get(selectedId) ?? [];
@@ -192,7 +197,7 @@ async function initialize() {
         const fatedChoice = fatedChoices.find((item) => item.id === requested || item.animation === requested) ?? fatedChoices[0];
         const dating = params.get("type") === "dating" && fatedChoice !== undefined;
 
-        store.$patch({
+        viewerStore.$patch({
             selectedId,
             mode: dating ? "dating" : ultimate ? "ultimate" : "character",
             fatedId: dating ? fatedChoice.id : "",
@@ -213,14 +218,14 @@ async function initialize() {
     }
 }
 
-async function openScreenshot() {
+async function openCapture(kind: "screenshot" | "animation") {
     if (!ready.value)
         return;
 
     if (isCinematic.value)
         await cutscene.pause();
     else
-        store.playing = false;
+        viewerStore.playing = false;
 
     mobileOpen.value = false;
     await nextTick();
@@ -235,11 +240,18 @@ async function openScreenshot() {
         width: Math.max(1, Math.round(host.value!.clientWidth * resolution)),
         height: Math.max(1, Math.round(host.value!.clientHeight * resolution))
     };
-    screenshotOpen.value = true;
+    screenshotOpen.value = kind === "screenshot";
+    animationExportOpen.value = kind === "animation";
 }
 
 function capture(options: ScreenshotOptions) {
     return isCinematic.value ? cutscene.capture(options) : standing.capture(options);
+}
+
+function createExportSource(options: ScreenshotOptions, signal: AbortSignal) {
+    return isCinematic.value
+        ? cutscene.createExport(options, signal)
+        : standing.createExport(options, signal);
 }
 
 watch(() => cutscene.state.value.time, (time) => {
@@ -250,21 +262,23 @@ watch(() => cutscene.state.value.time, (time) => {
 watch(cinematicEntry, () => {
     scrubbing.value = false;
     screenshotOpen.value = false;
+    animationExportOpen.value = false;
 }, { flush: "sync" });
 
-watch([() => store.selectedId, () => store.animation, () => store.skin, () => store.mode, () => store.ultimateId, () => store.fatedId], () => {
+watch([() => viewerStore.selectedId, () => viewerStore.animation, () => viewerStore.skin, () => viewerStore.mode, () => viewerStore.ultimateId, () => viewerStore.fatedId], () => {
     if (!selected.value)
         return;
 
     screenshotOpen.value = false;
+    animationExportOpen.value = false;
 
     const url = new URL(window.location.href);
-    url.searchParams.set("char", store.selectedId);
-    url.searchParams.set("type", store.mode);
+    url.searchParams.set("char", viewerStore.selectedId);
+    url.searchParams.set("type", viewerStore.mode);
 
     for (const [key, value] of [
-        ["anim", isDating.value ? store.fatedId : isUltimate.value ? store.ultimateId : store.animation],
-        ["skin", isCinematic.value ? "" : store.skin]
+        ["anim", isDating.value ? viewerStore.fatedId : isUltimate.value ? viewerStore.ultimateId : viewerStore.animation],
+        ["skin", isCinematic.value ? "" : viewerStore.skin]
     ])
     {
         if (value)
@@ -275,6 +289,10 @@ watch([() => store.selectedId, () => store.animation, () => store.skin, () => st
 
     history.replaceState(history.state, "", url);
 }, { flush: "post" });
+
+watch(() => settingsStore.audioLanguage, () => {
+    animationExportOpen.value = false;
+});
 
 onMounted(initialize);
 onBeforeUnmount(() => request?.abort());
@@ -308,7 +326,7 @@ onBeforeUnmount(() => request?.abort());
 
                 <label v-if="!isDating" class="field flex flex-col gap-2">
                     Skins
-                    <select v-model="store.skin" :disabled="!ready || isUltimate" aria-label="Skin">
+                    <select v-model="viewerStore.skin" :disabled="!ready || isUltimate" aria-label="Skin">
                         <option value="">default</option>
                         <option v-for="skin in skins.filter((name) => name !== 'default')" :key="skin" :value="skin">{{ skin }}</option>
                     </select>
@@ -320,15 +338,15 @@ onBeforeUnmount(() => request?.abort());
 
                     <div class="animation-list overflow-y-auto sidebar-scroll" role="group" aria-label="Animations">
                         <template v-if="isDating">
-                            <button v-for="option in filteredFatedOptions" :key="option.id" type="button" :aria-pressed="store.fatedId === option.id" @click="store.fatedId = option.id; mobileOpen = false">{{ option.label }}</button>
+                            <button v-for="option in filteredFatedOptions" :key="option.id" type="button" :aria-pressed="viewerStore.fatedId === option.id" @click="viewerStore.fatedId = option.id; mobileOpen = false">{{ option.label }}</button>
                             <p v-if="!filteredFatedOptions.length">No animations found.</p>
                         </template>
                         <template v-else-if="isUltimate">
-                            <button v-for="option in ultimateOptions" :key="option.id" type="button" :aria-pressed="store.ultimateId === option.id" @click="selectUltimate(option.id)">{{ optionLabel(option) }}</button>
+                            <button v-for="option in ultimateOptions" :key="option.id" type="button" :aria-pressed="viewerStore.ultimateId === option.id" @click="selectUltimate(option.id)">{{ optionLabel(option) }}</button>
                         </template>
                         <template v-else>
-                            <button type="button" :disabled="!ready" :aria-pressed="store.animation === ''" @click="store.animation = ''">Default playback</button>
-                            <button v-for="animation in animations" :key="animation" type="button" :disabled="!ready" :aria-pressed="store.animation === animation" @click="store.animation = animation">{{ animation }}</button>
+                            <button type="button" :disabled="!ready" :aria-pressed="viewerStore.animation === ''" @click="viewerStore.animation = ''">Default playback</button>
+                            <button v-for="animation in animations" :key="animation" type="button" :disabled="!ready" :aria-pressed="viewerStore.animation === animation" @click="viewerStore.animation = animation">{{ animation }}</button>
                         </template>
                     </div>
                 </div>
@@ -336,7 +354,7 @@ onBeforeUnmount(() => request?.abort());
                 <div class="controls-bottom mt-auto flex flex-col gap-2">
                     <label class="field flex flex-col gap-2">
                         Animation Category
-                        <select :value="store.mode" aria-label="Animation category" @change="selectMode(($event.target as HTMLSelectElement).value)">
+                        <select :value="viewerStore.mode" aria-label="Animation category" @change="selectMode(($event.target as HTMLSelectElement).value)">
                             <option value="character">Character</option>
                             <option value="ultimate" :disabled="!ultimateOptions.length">Ultimate</option>
                             <option value="dating" :disabled="!fatedOptions.length">Fated Guest</option>
@@ -346,8 +364,8 @@ onBeforeUnmount(() => request?.abort());
                     <label class="field flex flex-col gap-2">
                         Animation Speed
                         <span class="speed-control flex items-center gap-2">
-                            <input v-model.number="store.speed" :disabled="!ready" type="range" min="0.1" max="2" step="0.05">
-                            <span>{{ store.speed.toFixed(2) }}x</span>
+                            <input v-model.number="viewerStore.speed" :disabled="!ready" type="range" min="0.1" max="2" step="0.05">
+                            <span>{{ viewerStore.speed.toFixed(2) }}x</span>
                         </span>
                     </label>
 
@@ -359,12 +377,8 @@ onBeforeUnmount(() => request?.abort());
                     <button type="button" @click="colorInput?.click()">BG Color</button>
                     <input ref="colorInput" v-model="background" type="color" aria-label="Background color" hidden>
 
-                    <div class="button-row pending-control flex items-center gap-2">
-                        <button type="button" :disabled="!ready" @click="openScreenshot">Screenshot</button>
-                        <label class="checkbox-label flex items-center gap-1 text-xs"><input type="checkbox" disabled> Transparent image/export</label>
-                    </div>
-
-                    <button class="pending-control" type="button" title="Animation export is not yet available" disabled>Export Animation</button>
+                    <button type="button" :disabled="!ready" @click="openCapture('screenshot')">Screenshot</button>
+                    <button type="button" :disabled="!ready" @click="openCapture('animation')">Export Animation</button>
                 </div>
 
                 <nav class="mobile-links flex-wrap gap-4 p-2 text-sm" aria-label="More links">
@@ -429,7 +443,7 @@ onBeforeUnmount(() => request?.abort());
                 </p>
 
                 <div class="model-list flex-1 overflow-y-auto px-2 sidebar-scroll">
-                    <button v-for="item in filtered" :key="item.id" class="character-row flex min-h-20 w-full items-center gap-2 rounded p-2 text-left" type="button" :aria-pressed="item.id === store.selectedId" @click="selectModel(item.id)">
+                    <button v-for="item in filtered" :key="item.id" class="character-row flex min-h-20 w-full items-center gap-2 rounded p-2 text-left" type="button" :aria-pressed="item.id === viewerStore.selectedId" @click="selectModel(item.id)">
                         <img :src="icons[item.id] || icons.unknown" class="size-16 shrink-0 rounded-full object-cover" alt="" width="64" height="64" loading="lazy" decoding="async">
                         <span class="min-w-0 text-lg">{{ item.label }}</span>
                         <span v-if="fatedById.has(item.id)" class="ml-auto shrink-0 rounded bg-blue-500 px-2 text-xs font-bold">FG</span>
@@ -458,6 +472,17 @@ onBeforeUnmount(() => request?.abort());
             :background="background"
             :filename="(selected?.label ?? 'screenshot').replace(/[^a-z0-9_-]+/gi, '-')"
             @close="screenshotOpen = false"
+        />
+
+        <AnimationExportModal
+            v-if="animationExportOpen"
+            :create-source="createExportSource"
+            :width="screenshotSize.width"
+            :height="screenshotSize.height"
+            :background="background"
+            :filename="(selected?.label ?? 'animation').replace(/[^a-z0-9_-]+/gi, '-')"
+            :speed="viewerStore.speed"
+            @close="animationExportOpen = false"
         />
 
         <SettingsModal v-if="settingsOpen" @close="settingsOpen = false" />

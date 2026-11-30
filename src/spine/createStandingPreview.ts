@@ -1,10 +1,12 @@
 import type { StandingScene } from "@/data/loadStandingScene";
 import type { ScreenshotOptions } from "@/scene/captureScreenshot";
+import type { AnimationSource } from "@/scene/createAnimationSource";
 
 import { readAsset } from "@/data/readAsset";
 import { resolveRectLayout } from "./resolveRectLayout";
 import { SceneSlotMesh } from "./SceneSlotMesh";
 import { captureScreenshot } from "@/scene/captureScreenshot";
+import { createStandingAnimationSource } from "@/scene/createStandingAnimationSource";
 import { ALPHA_MODES, Application, BaseTexture, Container, extensions, type FederatedPointerEvent } from "pixi.js";
 import {
     AtlasAttachmentLoader,
@@ -28,6 +30,7 @@ export interface StandingPlayer {
     zoomBy(factor: number): void;
     resetView(): void;
     capture(options: ScreenshotOptions): Promise<Blob>;
+    createExport(options: ScreenshotOptions, signal: AbortSignal): Promise<AnimationSource>;
 }
 
 export async function createStandingPreview(host: HTMLElement, scene: StandingScene, signal: AbortSignal, onInteract?: () => boolean | void): Promise<StandingPlayer> {
@@ -41,6 +44,7 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
     let disposed = false;
     let playing = true;
     let speed = 1;
+    let selectedAnimation = "";
 
     function dispose() {
         if (disposed)
@@ -248,6 +252,8 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
             if (name && !data.findAnimation(name))
                 throw new Error(`Animation not found: ${name}`);
 
+            selectedAnimation = name;
+
             spine.state.clearTracks();
             spine.skeleton.setToSetupPose();
             spine.skeleton.physicsConstraints.forEach((constraint) => constraint.reset());
@@ -450,6 +456,24 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
                     throw new Error("Standing player has been disposed.");
 
                 return captureScreenshot(application, options, () => layout(options.width, options.height, options.currentCamera), resize);
+            },
+            async createExport(options, selection) {
+                if (disposed)
+                    throw new Error("The standing player is unavailable.");
+
+                return createStandingAnimationSource(
+                    scene,
+                    data,
+                    selectedAnimation,
+                    spine.skeleton.skin?.name ?? component.skin,
+                    options,
+                    {
+                        x: view.x / Math.max(1, host.clientWidth),
+                        y: view.y / Math.max(1, host.clientHeight),
+                        zoom: view.zoom
+                    },
+                    [controller.signal, selection]
+                );
             }
         };
     }

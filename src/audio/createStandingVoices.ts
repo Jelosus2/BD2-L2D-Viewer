@@ -2,18 +2,26 @@ import type { StandingVoiceLine } from "@/data/loadStandingPreviewIndex";
 
 import { readAsset } from "@/data/readAsset";
 
+export interface StandingExportVoice {
+    line: number;
+    buffer: AudioBuffer;
+}
+
 export interface StandingVoices {
     playNext(): Promise<void>;
+    getExportLines(signal: AbortSignal): Promise<StandingExportVoice[]>;
     dispose(): void;
 }
 
 export async function createStandingVoices(lines: StandingVoiceLine[], signal: AbortSignal): Promise<StandingVoices> {
     const clips: HTMLAudioElement[] = [];
     const urls: string[] = [];
+    const encoded: ArrayBuffer[] = [];
 
     let active: HTMLAudioElement | undefined;
     let index = 0;
     let disposed = false;
+    let decoded: Promise<StandingExportVoice[]> | undefined;
 
     function stop() {
         active?.pause();
@@ -49,6 +57,8 @@ export async function createStandingVoices(lines: StandingVoiceLine[], signal: A
         clips.length = 0;
         urls.forEach((url) => URL.revokeObjectURL(url));
         urls.length = 0;
+        encoded.length = 0;
+        decoded = undefined;
     }
 
     signal.addEventListener("abort", dispose, { once: true });
@@ -64,6 +74,7 @@ export async function createStandingVoices(lines: StandingVoiceLine[], signal: A
         {
             const bytes = await readAsset(line.file, signal);
             signal.throwIfAborted();
+            encoded.push(bytes);
 
             const url = URL.createObjectURL(new Blob([bytes], { type: "audio/webm" }));
             const clip = new Audio();
@@ -104,6 +115,51 @@ export async function createStandingVoices(lines: StandingVoiceLine[], signal: A
                     if (!interrupted)
                         throw error;
                 }
+            },
+            async getExportLines(selection) {
+                signal.throwIfAborted();
+                selection.throwIfAborted();
+
+                if (disposed)
+                    throw new Error("Standing voices have been disposed.");
+
+                stop();
+                decoded ??= (async () => {
+                    const context = new OfflineAudioContext(2, 1, 48000);
+                    const result: StandingExportVoice[] = [];
+
+                    for (let index = 0; index < lines.length; index++)
+                    {
+                        signal.throwIfAborted();
+
+                        const buffer = await context.decodeAudioData(encoded[index].slice(0));
+                        signal.throwIfAborted();
+
+                        if (disposed)
+                            throw new Error("Standing voices have been disposed.");
+
+                        result.push({ line: lines[index].line, buffer });
+                    }
+
+                    return result;
+                })();
+
+                let result: StandingExportVoice[];
+
+                try
+                {
+                    result = await decoded;
+                }
+                catch (error)
+                {
+                    decoded = undefined;
+                    throw error;
+                }
+
+                selection.throwIfAborted();
+                signal.throwIfAborted();
+
+                return result;
             },
             dispose
         };

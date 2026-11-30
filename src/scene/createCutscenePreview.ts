@@ -1,6 +1,7 @@
 import type { CutsceneScene } from "@/data/loadCutsceneScene";
 import type { CutsceneVoiceLanguage, CutsceneAudioResources } from "@/audio/loadCutsceneAudio";
 import type { ScreenshotOptions } from "@/scene/captureScreenshot";
+import type { AnimationSource } from "./createAnimationSource";
 
 import { loadCutsceneMedia } from "@/spine/loadCutsceneMedia";
 import { createCutsceneGraph } from "@/spine/createCutsceneGraph";
@@ -10,6 +11,7 @@ import { createCutsceneAudioPlayback } from "@/audio/createCutsceneAudioPlayback
 import { createSceneMediaPool } from "./createSceneMediaPool";
 import { sceneGraphKey } from "./sceneGraphKey";
 import { captureScreenshot } from "@/scene/captureScreenshot";
+import { createAnimationSource } from "./createAnimationSource";
 import { Application, Renderer, Container } from "pixi.js";
 
 export interface CutscenePreviewSnapshot {
@@ -30,6 +32,7 @@ export interface CutscenePreview {
     resetView(): void;
     setScene(scene: CutsceneScene, signal: AbortSignal, language?: CutsceneVoiceLanguage): Promise<void>;
     capture(options: ScreenshotOptions): Promise<Blob>;
+    createExport(options: ScreenshotOptions, signal: AbortSignal): Promise<AnimationSource>;
 }
 
 export async function createCutscenePreview(
@@ -670,6 +673,23 @@ export async function createCutscenePreview(
                     throw new Error("Cutscene player is unavailable.");
 
                 return captureScreenshot(application, options, () => layout(options.width, options.height, options.currentCamera), resize);
+            },
+            async createExport(options, selection) {
+                if (disposed || !resources)
+                    throw new Error("The cutscene player is unavailable.");
+
+                return createAnimationSource(
+                    scene,
+                    resources,
+                    options,
+                    {
+                        x: view.x / Math.max(1, host.clientWidth),
+                        y: view.y / Math.max(1, host.clientHeight),
+                        zoom: view.zoom
+                    },
+                    [controller.signal, selection],
+                    audioResources?.buffers
+                );
             }
         };
     }

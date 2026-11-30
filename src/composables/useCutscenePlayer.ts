@@ -220,6 +220,12 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
                 throw new Error("The model is not ready for a screenshot.");
 
             return player.capture(options);
+        },
+        createExport(options: ScreenshotOptions, signal: AbortSignal) {
+            if (!player || status.value !== "Ready")
+                throw new Error("The model is not ready for export.");
+
+            return player.createExport(options, signal);
         }
     };
 }

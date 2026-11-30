@@ -24,6 +24,7 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
     let voiceController: AbortController | undefined;
     let player: StandingPlayer | undefined;
     let voices: StandingVoices | undefined;
+    let voicesReady: Promise<void> | undefined;
 
     function close() {
         controller?.abort();
@@ -32,6 +33,7 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
         voiceController = undefined;
         voices?.dispose();
         voices = undefined;
+        voicesReady = undefined;
         player?.dispose();
         player = undefined;
 
@@ -136,7 +138,7 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
             created.setPlaying(store.playing);
             status.value = "Ready";
 
-            await loadVoices();
+            await (voicesReady = loadVoices());
         }
         catch (reason)
         {
@@ -155,7 +157,7 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
         void reload();
     }, { immediate: true, flush: "post" });
 
-    watch(() => settings.audioLanguage, () => { void loadVoices(); });
+    watch(() => settings.audioLanguage, () => { voicesReady = loadVoices(); });
     watch(() => store.animation, (name) => player?.setAnimation(name));
     watch(() => store.skin, (name) => player?.setSkin(name));
     watch(() => store.playing, (value) => player?.setPlaying(value));
@@ -176,6 +178,58 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
                 throw new Error("The model is not ready for a screenshot.");
 
             return player.capture(options);
+        },
+        async createExport(options: ScreenshotOptions, signal: AbortSignal) {
+            if (!player || status.value !== "Ready")
+                throw new Error("The model is not ready for export.");
+
+            const current = player;
+            const request = voiceController;
+            const language = settings.audioLanguage;
+            const check = () => {
+                signal.throwIfAborted();
+
+                if (player !== current || voiceController !== request || settings.audioLanguage !== language)
+                    throw new Error("The model or voice language changed. Reopen the export dialog.");
+            };
+
+            await voicesReady;
+            check();
+
+            const lines = await voices?.getExportLines(signal) ?? [];
+            check();
+
+            const source = await current.createExport(options, signal);
+
+            try
+            {
+                check();
+
+                return {
+                    ...source,
+                    audio: {
+                        cues: lines.map(({ line, buffer }) => ({
+                            id: `standing-voice-${line}`,
+                            mediaId: `standing-voice-${line}`,
+                            start: 0,
+                            sourceWindowSeconds: buffer.duration,
+                            offsetSeconds: 0,
+                            gain: 1,
+                            clipEndPolicy: { mode: "let-finish" as const }
+                        })),
+                        buffers: new Map(lines.map(({ line, buffer }) => [`standing-voice-${line}`, buffer])),
+                        voiceLines: lines.map(({ line }) => ({
+                            id: `standing-voice-${line}`,
+                            label: `Line ${line} (${language})`
+                        }))
+                    }
+                };
+            }
+            catch (error)
+            {
+                source.dispose();
+                throw error;
+            }
         }
     };
 }
