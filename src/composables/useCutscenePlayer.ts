@@ -1,6 +1,7 @@
 import type { CutscenePreviewEntry } from "@/data/loadCutscenePreviewIndex";
 import type { CutsceneScene } from "@/data/loadCutsceneScene";
 import type { CutscenePreview, CutscenePreviewSnapshot } from "@/scene/createCutscenePreview";
+import type { ScreenshotOptions } from "@/scene/captureScreenshot";
 import type { Ref } from "vue";
 
 import { loadCutsceneScene } from "@/data/loadCutsceneScene";
@@ -210,8 +211,15 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
             return load();
         },
         toggle: () => control((current) => state.value.playing ? current.pause() : current.play()),
+        pause: () => control((current) => current.pause()),
         seek: (time: number) => control((current) => current.seek(time)),
         zoomBy: (factor: number) => { void control((current) => current.zoomBy(factor)); },
-        resetView: () => { void control((current) => current.resetView()); }
+        resetView: () => { void control((current) => current.resetView()); },
+        capture(options: ScreenshotOptions) {
+            if (!player || status.value !== "Ready")
+                throw new Error("The model is not ready for a screenshot.");
+
+            return player.capture(options);
+        }
     };
 }

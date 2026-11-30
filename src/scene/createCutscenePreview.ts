@@ -1,5 +1,6 @@
 import type { CutsceneScene } from "@/data/loadCutsceneScene";
 import type { CutsceneVoiceLanguage, CutsceneAudioResources } from "@/audio/loadCutsceneAudio";
+import type { ScreenshotOptions } from "@/scene/captureScreenshot";
 
 import { loadCutsceneMedia } from "@/spine/loadCutsceneMedia";
 import { createCutsceneGraph } from "@/spine/createCutsceneGraph";
@@ -8,6 +9,7 @@ import { loadCutsceneAudio } from "@/audio/loadCutsceneAudio";
 import { createCutsceneAudioPlayback } from "@/audio/createCutsceneAudioPlayback";
 import { createSceneMediaPool } from "./createSceneMediaPool";
 import { sceneGraphKey } from "./sceneGraphKey";
+import { captureScreenshot } from "@/scene/captureScreenshot";
 import { Application, Renderer, Container } from "pixi.js";
 
 export interface CutscenePreviewSnapshot {
@@ -27,6 +29,7 @@ export interface CutscenePreview {
     zoomBy(factor: number): void;
     resetView(): void;
     setScene(scene: CutsceneScene, signal: AbortSignal, language?: CutsceneVoiceLanguage): Promise<void>;
+    capture(options: ScreenshotOptions): Promise<Blob>;
 }
 
 export async function createCutscenePreview(
@@ -291,12 +294,16 @@ export async function createCutscenePreview(
 
         application.stage.addChild(camera);
 
-        function updateCamera() {
-            camera.pivot.set(host.clientWidth / 2, host.clientHeight / 2);
-            camera.position.set(host.clientWidth / 2 + view.x, host.clientHeight / 2 + view.y);
-            camera.scale.set(view.zoom);
+        function updateCamera(width = host.clientWidth, height = host.clientHeight, currentCamera = true, render = true) {
+            camera.pivot.set(width / 2, height / 2);
+            camera.position.set(
+                width / 2 + (currentCamera ? view.x * width / Math.max(1, host.clientWidth) : 0),
+                height / 2 + (currentCamera ? view.y * height / Math.max(1, host.clientHeight) : 0)
+            );
+            camera.scale.set(currentCamera ? view.zoom : 1);
 
-            draw();
+            if (render)
+                draw();
         }
 
         let pan: { id: number; x: number; y: number; moved: boolean } | undefined;
@@ -363,12 +370,7 @@ export async function createCutscenePreview(
 
         host.appendChild(app.view);
 
-        function resize() {
-            if (disposed || !graph)
-                return;
-
-            const width = Math.max(1, host.clientWidth);
-            const height = Math.max(1, host.clientHeight);
+        function layout(width: number, height: number, currentCamera: boolean) {
             const reference = width >= height
                 ? scene.layout.landscapeReferenceSize ?? scene.layout.referenceSize
                 : scene.layout.referenceSize;
@@ -387,12 +389,23 @@ export async function createCutscenePreview(
                 ? Math.max(...ratios)
                 : Math.min(...ratios);
 
-            app!.renderer.resize(width, height);
             graph!.root.position.set(width / 2, height / 2);
             graph!.root.scale.set(scale);
             graph!.resize({ x: viewportWidth / scale, y: height / scale });
 
-            updateCamera();
+            updateCamera(width, height, currentCamera, false);
+        }
+
+        function resize() {
+            if (disposed || !graph)
+                return;
+
+            const width = Math.max(1, host.clientWidth);
+            const height = Math.max(1, host.clientHeight);
+
+            application.renderer.resize(width, height);
+            layout(width, height, true);
+            draw();
         }
 
         async function setScene(nextScene: CutsceneScene, selection: AbortSignal, nextLanguage: CutsceneVoiceLanguage = "JP") {
@@ -651,7 +664,13 @@ export async function createCutscenePreview(
                 Object.assign(view, { x: 0, y: 0, zoom: 1 });
                 updateCamera();
             },
-            dispose
+            dispose,
+            capture(options) {
+                if (disposed || !graph)
+                    throw new Error("Cutscene player is unavailable.");
+
+                return captureScreenshot(application, options, () => layout(options.width, options.height, options.currentCamera), resize);
+            }
         };
     }
     catch (error)

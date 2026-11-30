@@ -1,8 +1,10 @@
 import type { StandingScene } from "@/data/loadStandingScene";
+import type { ScreenshotOptions } from "@/scene/captureScreenshot";
 
 import { readAsset } from "@/data/readAsset";
 import { resolveRectLayout } from "./resolveRectLayout";
 import { SceneSlotMesh } from "./SceneSlotMesh";
+import { captureScreenshot } from "@/scene/captureScreenshot";
 import { ALPHA_MODES, Application, BaseTexture, Container, extensions, type FederatedPointerEvent } from "pixi.js";
 import {
     AtlasAttachmentLoader,
@@ -25,6 +27,7 @@ export interface StandingPlayer {
     setSpeed(value: number): void;
     zoomBy(factor: number): void;
     resetView(): void;
+    capture(options: ScreenshotOptions): Promise<Blob>;
 }
 
 export async function createStandingPreview(host: HTMLElement, scene: StandingScene, signal: AbortSignal, onInteract?: () => boolean | void): Promise<StandingPlayer> {
@@ -179,15 +182,16 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
 
         const view = { x: 0, y: 0, zoom: 1 };
 
-        function updateCamera() {
-            camera.pivot.set(host.clientWidth / 2, host.clientHeight / 2);
+        function updateCamera(width = host.clientWidth, height = host.clientHeight, currentCamera = true, render = true) {
+            camera.pivot.set(width / 2, height / 2);
             camera.position.set(
-                host.clientWidth / 2 + view.x,
-                host.clientHeight / 2 + view.y
+                width / 2 + (currentCamera ? view.x * width / Math.max(1, host.clientWidth) : 0),
+                height / 2 + (currentCamera ? view.y * height / Math.max(1, host.clientHeight) : 0)
             );
+            camera.scale.set(currentCamera ? view.zoom : 1);
 
-            camera.scale.set(view.zoom);
-            application.render();
+            if (render)
+                application.render();
         }
 
         function zoomBy(factor: number) {
@@ -357,14 +361,7 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
             pan = undefined;
         };
 
-        function resize() {
-            if (disposed)
-                return;
-
-            const width = Math.max(1, host.clientWidth);
-            const height = Math.max(1, host.clientHeight);
-            application.renderer.resize(width, height);
-
+        function layout(width: number, height: number, currentCamera: boolean) {
             const orientation = width >= height ? "landscape" : "portrait";
             const profile = scene.layoutProfiles.find((value) => value.orientation === orientation);
             const referenceSize = profile?.referenceSize ?? scene.referenceSize;
@@ -393,7 +390,19 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
                 parentPivot = layout.pivot;
             });
 
-            updateCamera();
+            updateCamera(width, height, currentCamera, false);
+        }
+
+        function resize() {
+            if (disposed)
+                return;
+
+            const width = Math.max(1, host.clientWidth);
+            const height = Math.max(1, host.clientHeight);
+
+            application.renderer.resize(width, height);
+            layout(width, height, true);
+            application.render();
         }
 
         observer = new ResizeObserver(resize);
@@ -435,7 +444,13 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
                 speed = value;
             },
             zoomBy,
-            resetView
+            resetView,
+            capture(options) {
+                if (disposed)
+                    throw new Error("Standing player has been disposed.");
+
+                return captureScreenshot(application, options, () => layout(options.width, options.height, options.currentCamera), resize);
+            }
         };
     }
     catch (error)

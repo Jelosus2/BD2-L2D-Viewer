@@ -1,6 +1,7 @@
 import type { StandingPreviewEntry } from "@/data/loadStandingPreviewIndex";
 import type { StandingVoices } from "@/audio/createStandingVoices";
 import type { StandingPlayer } from "@/spine/createStandingPreview";
+import type { ScreenshotOptions } from "@/scene/captureScreenshot";
 import type { Ref } from "vue";
 
 import { onBeforeUnmount, ref, watch } from "vue";
@@ -169,6 +170,12 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
         voiceLoading,
         reload,
         zoomBy: (factor: number) => player?.zoomBy(factor),
-        resetView: () => player?.resetView()
+        resetView: () => player?.resetView(),
+        capture(options: ScreenshotOptions) {
+            if (!player || status.value !== "Ready")
+                throw new Error("The model is not ready for a screenshot.");
+
+            return player.capture(options);
+        }
     };
 }

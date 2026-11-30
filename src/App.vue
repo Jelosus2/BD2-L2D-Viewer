@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { CutscenePreviewEntry } from "@/data/loadCutscenePreviewIndex";
+import type { ScreenshotOptions } from "@/scene/captureScreenshot";
 
 import icons from "@/utils/charIcons";
 import SettingsModal from "@/components/SettingsModal.vue";
 import ChangelogModal from "@/components/ChangelogModal.vue";
 import ModelLoading from "@/components/ModelLoading.vue";
+import ScreenshotModal from "@/components/ScreenshotModal.vue";
 import PlusIcon from "@/components/icons/PlusIcon.vue";
 import BgUploadIcon from "@/components/icons/BgUploadIcon.vue";
 import KoFiIcon from "@/components/icons/KoFiIcon.vue";
@@ -23,7 +25,7 @@ import { loadFatedGuestOptions, type FatedGuestOption } from "@/data/loadFatedGu
 import { useStandingPlayer } from "@/composables/useStandingPlayer";
 import { useCutscenePlayer } from "@/composables/useCutscenePlayer";
 import { useViewerStore } from "@/stores/viewerStore";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue";
 
 const store = useViewerStore();
 const host = ref<HTMLDivElement | null>(null);
@@ -45,6 +47,8 @@ const scrubbing = ref(false);
 const fatedById = ref(new Map<string, FatedGuestOption[]>());
 const fatedOnly = ref(false);
 const animationSearch = ref("");
+const screenshotOpen = ref(false);
+const screenshotSize = ref({ width: 1, height: 1 });
 
 let request: AbortController | undefined;
 
@@ -209,6 +213,35 @@ async function initialize() {
     }
 }
 
+async function openScreenshot() {
+    if (!ready.value)
+        return;
+
+    if (isCinematic.value)
+        await cutscene.pause();
+    else
+        store.playing = false;
+
+    mobileOpen.value = false;
+    await nextTick();
+
+    const canvas = host.value?.querySelector("canvas");
+    if (!ready.value || !canvas)
+        return;
+
+    const resolution = Math.min(window.devicePixelRatio || 1, 2);
+
+    screenshotSize.value = {
+        width: Math.max(1, Math.round(host.value!.clientWidth * resolution)),
+        height: Math.max(1, Math.round(host.value!.clientHeight * resolution))
+    };
+    screenshotOpen.value = true;
+}
+
+function capture(options: ScreenshotOptions) {
+    return isCinematic.value ? cutscene.capture(options) : standing.capture(options);
+}
+
 watch(() => cutscene.state.value.time, (time) => {
     if (!scrubbing.value)
         position.value = time;
@@ -216,11 +249,14 @@ watch(() => cutscene.state.value.time, (time) => {
 
 watch(cinematicEntry, () => {
     scrubbing.value = false;
+    screenshotOpen.value = false;
 }, { flush: "sync" });
 
 watch([() => store.selectedId, () => store.animation, () => store.skin, () => store.mode, () => store.ultimateId, () => store.fatedId], () => {
     if (!selected.value)
         return;
+
+    screenshotOpen.value = false;
 
     const url = new URL(window.location.href);
     url.searchParams.set("char", store.selectedId);
@@ -324,12 +360,11 @@ onBeforeUnmount(() => request?.abort());
                     <input ref="colorInput" v-model="background" type="color" aria-label="Background color" hidden>
 
                     <div class="button-row pending-control flex items-center gap-2">
-                        <button type="button" title="Screenshots are not yet available" disabled>Screenshot</button>
+                        <button type="button" :disabled="!ready" @click="openScreenshot">Screenshot</button>
                         <label class="checkbox-label flex items-center gap-1 text-xs"><input type="checkbox" disabled> Transparent image/export</label>
                     </div>
 
                     <button class="pending-control" type="button" title="Animation export is not yet available" disabled>Export Animation</button>
-                    <label class="checkbox-label pending-control flex items-center gap-1 text-xs"><input type="checkbox" disabled> Use current camera in image/export</label>
                 </div>
 
                 <nav class="mobile-links flex-wrap gap-4 p-2 text-sm" aria-label="More links">
@@ -414,6 +449,16 @@ onBeforeUnmount(() => request?.abort());
             <button type="button" :disabled="category === 'all' && !ultimateOnly && !fatedOnly" @click="resetFilters">Reset filters</button>
             <button type="button" @click="filtersDialog?.close()">Close</button>
         </dialog>
+
+        <ScreenshotModal
+            v-if="screenshotOpen"
+            :capture="capture"
+            :width="screenshotSize.width"
+            :height="screenshotSize.height"
+            :background="background"
+            :filename="(selected?.label ?? 'screenshot').replace(/[^a-z0-9_-]+/gi, '-')"
+            @close="screenshotOpen = false"
+        />
 
         <SettingsModal v-if="settingsOpen" @close="settingsOpen = false" />
         <ChangelogModal v-if="changelogOpen" @close="changelogOpen = false" />
