@@ -77,9 +77,12 @@ const cinematicEntry = computed(() => isDating.value
 
 const standing = useStandingPlayer(host, standingEntry);
 const cutscene = useCutscenePlayer(host, cinematicEntry);
+
+const { animations, voiceLoading } = standing;
+
 const status = computed(() => isCinematic.value ? cutscene.status.value : standing.status.value);
 const error = computed(() => isCinematic.value ? cutscene.error.value : standing.error.value);
-const { animations, skins, voiceLoading } = standing;
+
 const ready = computed(() => status.value === "Ready");
 const playing = computed(() => isCinematic.value ? cutscene.state.value.playing : viewerStore.playing);
 const duration = computed(() => cutscene.state.value.duration);
@@ -202,8 +205,7 @@ async function initialize() {
             mode: dating ? "dating" : ultimate ? "ultimate" : "character",
             fatedId: dating ? fatedChoice.id : "",
             ultimateId: ultimate ? choice.id : "",
-            animation: ultimate || dating ? "" : params.get("anim") ?? "",
-            skin: ultimate || dating ? "" : params.get("skin") ?? ""
+            animation: ultimate || dating ? "" : params.get("anim") ?? ""
         });
 
         ultimateById.value = options;
@@ -265,7 +267,7 @@ watch(cinematicEntry, () => {
     animationExportOpen.value = false;
 }, { flush: "sync" });
 
-watch([() => viewerStore.selectedId, () => viewerStore.animation, () => viewerStore.skin, () => viewerStore.mode, () => viewerStore.ultimateId, () => viewerStore.fatedId], () => {
+watch([() => viewerStore.selectedId, () => viewerStore.animation, () => viewerStore.mode, () => viewerStore.ultimateId, () => viewerStore.fatedId], () => {
     if (!selected.value)
         return;
 
@@ -276,16 +278,14 @@ watch([() => viewerStore.selectedId, () => viewerStore.animation, () => viewerSt
     url.searchParams.set("char", viewerStore.selectedId);
     url.searchParams.set("type", viewerStore.mode);
 
-    for (const [key, value] of [
-        ["anim", isDating.value ? viewerStore.fatedId : isUltimate.value ? viewerStore.ultimateId : viewerStore.animation],
-        ["skin", isCinematic.value ? "" : viewerStore.skin]
-    ])
-    {
-        if (value)
-            url.searchParams.set(key, value);
-        else
-            url.searchParams.delete(key);
-    }
+    const animation = isDating.value ? viewerStore.fatedId : isUltimate.value ? viewerStore.ultimateId : viewerStore.animation;
+
+    if (animation)
+        url.searchParams.set("anim", animation);
+    else
+        url.searchParams.delete("anim");
+
+    url.searchParams.delete("skin");
 
     history.replaceState(history.state, "", url);
 }, { flush: "post" });
@@ -323,14 +323,6 @@ onBeforeUnmount(() => request?.abort());
                     <button class="active" type="button">Controls</button>
                     <button type="button" title="Layers are not yet available" disabled>Layers</button>
                 </div>
-
-                <label v-if="!isDating" class="field flex flex-col gap-2">
-                    Skins
-                    <select v-model="viewerStore.skin" :disabled="!ready || isUltimate" aria-label="Skin">
-                        <option value="">default</option>
-                        <option v-for="skin in skins.filter((name) => name !== 'default')" :key="skin" :value="skin">{{ skin }}</option>
-                    </select>
-                </label>
 
                 <div class="animation-section flex min-h-0 flex-1 flex-col gap-2">
                     <span>Animations</span>

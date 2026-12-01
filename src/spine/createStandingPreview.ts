@@ -22,9 +22,7 @@ extensions.add(DarkTintRenderer);
 export interface StandingPlayer {
     dispose(): void;
     animations: string[];
-    skins: string[];
     setAnimation(name: string): void;
-    setSkin(name: string): void;
     setPlaying(value: boolean): void;
     setSpeed(value: number): void;
     zoomBy(factor: number): void;
@@ -275,16 +273,6 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
 
         setAnimation("");
 
-        function setSkin(name: string) {
-            if (disposed)
-                return;
-
-            spine.skeleton.setSkinByName(name || component.skin);
-            spine.skeleton.setSlotsToSetupPose();
-            spine.update(0);
-            application.render();
-        }
-
         let gesture: { id: number; x: number; y: number; moved: boolean } | undefined;
         let pan: { id: number; x: number; y: number; moved: boolean } | undefined;
 
@@ -433,9 +421,7 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
         return {
             dispose,
             animations: data.animations.map((animation) => animation.name),
-            skins: data.skins.map((skin) => skin.name),
             setAnimation,
-            setSkin,
             setPlaying(value) {
                 if (disposed)
                     return;
@@ -465,7 +451,6 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
                     scene,
                     data,
                     selectedAnimation,
-                    spine.skeleton.skin?.name ?? component.skin,
                     options,
                     {
                         x: view.x / Math.max(1, host.clientWidth),

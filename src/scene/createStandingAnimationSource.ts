@@ -11,7 +11,6 @@ export function createStandingAnimationSource(
     standing: StandingScene,
     data: SkeletonData,
     animation: string,
-    skin: string,
     options: ScreenshotOptions,
     view: ExportCamera,
     signals: readonly AbortSignal[]
@@ -20,7 +19,12 @@ export function createStandingAnimationSource(
         ? [{ animation, loop: true }]
         : standing.component.startupSequence ?? [{ animation: standing.component.initialAnimation, loop: standing.component.initialLoop }];
 
-    const component = { ...standing.component, id: "export-spine", mediaId: "export-model", skin, initialAnimation: sequence[0].animation };
+    const component = {
+        ...standing.component,
+        id: "export-spine",
+        mediaId: "export-model",
+        initialAnimation: sequence[0].animation
+    };
 
     const scene: CutsceneScene = {
         schemaVersion: 1,

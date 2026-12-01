@@ -7,7 +7,6 @@ export const useViewerStore = defineStore("viewer", {
         fatedId: "",
         ultimateId: "",
         animation: "",
-        skin: "",
         playing: true,
         speed: 1
     }),
@@ -22,7 +21,6 @@ export const useViewerStore = defineStore("viewer", {
                 fatedId: "",
                 ultimateId: "",
                 animation: "",
-                skin: "",
                 playing: true
             });
         }

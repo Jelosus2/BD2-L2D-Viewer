@@ -17,7 +17,6 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
     const status = ref("Loading");
     const error = ref("");
     const animations = ref<string[]>([]);
-    const skins = ref<string[]>([]);
     const voiceLoading = ref(false);
 
     let controller: AbortController | undefined;
@@ -38,7 +37,6 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
         player = undefined;
 
         animations.value = [];
-        skins.value = [];
         voiceLoading.value = false;
         status.value = "Loading";
     }
@@ -127,15 +125,14 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
             }
 
             animations.value = created.animations;
-            skins.value = created.skins;
             store.animation = created.animations.includes(store.animation) ? store.animation : "";
-            store.skin = created.skins.includes(store.skin) ? store.skin : "";
 
             player = created;
-            created.setSkin(store.skin);
+
             created.setAnimation(store.animation);
             created.setSpeed(store.speed);
             created.setPlaying(store.playing);
+
             status.value = "Ready";
 
             await (voicesReady = loadVoices());
@@ -159,7 +156,6 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
 
     watch(() => settings.audioLanguage, () => { voicesReady = loadVoices(); });
     watch(() => store.animation, (name) => player?.setAnimation(name));
-    watch(() => store.skin, (name) => player?.setSkin(name));
     watch(() => store.playing, (value) => player?.setPlaying(value));
     watch(() => store.speed, (value) => player?.setSpeed(value));
     onBeforeUnmount(close);
@@ -168,7 +164,6 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
         status,
         error,
         animations,
-        skins,
         voiceLoading,
         reload,
         zoomBy: (factor: number) => player?.zoomBy(factor),
