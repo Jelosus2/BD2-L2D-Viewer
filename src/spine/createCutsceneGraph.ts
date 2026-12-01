@@ -23,6 +23,7 @@ export interface CutsceneGraph {
     readonly root: Container;
     readonly nodes: ReadonlyMap<string, SceneNode>;
     readonly spines: ReadonlyMap<string, SceneSpine>;
+    readonly layerImages: ReadonlyMap<string, Mesh>;
     refresh(): void;
     resize(size: Vec2): void;
     dispose(): void;
@@ -53,6 +54,7 @@ export function createCutsceneGraph(scene: CutsceneScene, resources: SceneMedia)
     const containers = new Map<string, Container>();
     const sizes = new Map<string, Vec2>();
     const spines = new Map<string, SceneSpine>();
+    const layerImages = new Map<string, Mesh>();
     const images = new Map<string, {
         mesh: Mesh;
         mask?: Mesh;
@@ -85,6 +87,7 @@ export function createCutsceneGraph(scene: CutsceneScene, resources: SceneMedia)
         nodes.clear();
         containers.clear();
         sizes.clear();
+        layerImages.clear();
         spines.clear();
         images.clear();
     }
@@ -480,6 +483,8 @@ export function createCutsceneGraph(scene: CutsceneScene, resources: SceneMedia)
                         image.renderable = mask.showGraphic;
                     }
 
+                    image.name = settings.file.url.split("/").pop() ?? "";
+                    layerImages.set(component.id, image);
                     images.set(component.id, { mesh: image, mask: maskMesh, resize: prepared.resize });
 
                     image.zIndex = component.worldSprite?.order ?? -1;
@@ -494,7 +499,16 @@ export function createCutsceneGraph(scene: CutsceneScene, resources: SceneMedia)
         }
 
         refresh();
-        return { root, nodes, spines, refresh, resize, dispose };
+
+        return {
+            root,
+            nodes,
+            spines,
+            layerImages,
+            refresh,
+            resize,
+            dispose
+        };
     }
     catch (error)
     {

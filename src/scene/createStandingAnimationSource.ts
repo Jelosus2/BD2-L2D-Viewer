@@ -13,7 +13,8 @@ export function createStandingAnimationSource(
     animation: string,
     options: ScreenshotOptions,
     view: ExportCamera,
-    signals: readonly AbortSignal[]
+    signals: readonly AbortSignal[],
+    hiddenLayers: readonly string[] = []
 ) {
     const sequence = animation
         ? [{ animation, loop: true }]
@@ -90,5 +91,5 @@ export function createStandingAnimationSource(
         }
 
         duration += entry?.animation?.duration ?? 0;
-    }, () => Math.max(1 / 60, duration));
+    }, () => Math.max(1 / 60, duration), hiddenLayers);
 }

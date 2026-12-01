@@ -8,6 +8,7 @@ import ChangelogModal from "@/components/ChangelogModal.vue";
 import ModelLoading from "@/components/ModelLoading.vue";
 import ScreenshotModal from "@/components/ScreenshotModal.vue";
 import AnimationExportModal from "@/components/AnimationExportModal.vue";
+import LayerPanel from "@/components/LayerPanel.vue";
 import PlusIcon from "@/components/icons/PlusIcon.vue";
 import BgUploadIcon from "@/components/icons/BgUploadIcon.vue";
 import KoFiIcon from "@/components/icons/KoFiIcon.vue";
@@ -19,6 +20,9 @@ import MenuIcon from "@/components/icons/MenuIcon.vue";
 import MinusIcon from "@/components/icons/MinusIcon.vue";
 import InspectAnimationIcon from "@/components/icons/InspectAnimationIcon.vue";
 import LayerSelectIcon from "@/components/icons/LayerSelectIcon.vue";
+import FullscreenIcon from "@/components/icons/FullscreenIcon.vue";
+import PlayIcon from "@/components/icons/PlayIcon.vue";
+import PauseIcon from "@/components/icons/PauseIcon.vue";
 
 import { loadStandingPreviewIndex, type StandingPreviewEntry } from "@/data/loadStandingPreviewIndex";
 import { loadUltimateOptions } from "@/data/loadUltimateOptions";
@@ -27,6 +31,7 @@ import { useStandingPlayer } from "@/composables/useStandingPlayer";
 import { useCutscenePlayer } from "@/composables/useCutscenePlayer";
 import { useViewerStore } from "@/stores/viewerStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { useCanvasFullscreen } from "@/composables/useCanvasFullscreen";
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue";
 
 const host = ref<HTMLDivElement | null>(null);
@@ -51,6 +56,10 @@ const animationSearch = ref("");
 const screenshotOpen = ref(false);
 const screenshotSize = ref({ width: 1, height: 1 });
 const animationExportOpen = ref(false);
+const canvasFrame = ref<HTMLDivElement | null>(null);
+const sidebarTab = ref("controls");
+const controlsHidden = ref(false);
+const showControlsButton = ref<HTMLButtonElement | null>(null);
 
 const viewerStore = useViewerStore();
 const settingsStore = useSettingsStore();
@@ -77,6 +86,7 @@ const cinematicEntry = computed(() => isDating.value
 
 const standing = useStandingPlayer(host, standingEntry);
 const cutscene = useCutscenePlayer(host, cinematicEntry);
+const { active: fullscreen, toggle: toggleFullscreen } = useCanvasFullscreen(canvasFrame);
 
 const { animations, voiceLoading } = standing;
 
@@ -110,6 +120,26 @@ const filtered = computed(() => {
         return terms.every((term) => text.includes(term));
     });
 });
+
+const layers = computed(() => isCinematic.value ? cutscene.layers.value : standing.layers.value);
+const selectedLayer = computed(() => layers.value?.state.items.find((item) => item.id === layers.value?.state.selected)?.label ?? "");
+const fullscreenAnimations = computed(() => isDating.value ? fatedOptions.value : isUltimate.value
+    ? ultimateOptions.value.map((option) => ({ id: option.id, label: optionLabel(option) }))
+    : [{ id: "", label: "Default playback" }, ...animations.value.map((name) => ({ id: name, label: name }))]);
+
+const fullscreenAnimation = computed({
+    get: () => isDating.value ? viewerStore.fatedId : isUltimate.value ? viewerStore.ultimateId : viewerStore.animation,
+    set: (id: string) => {
+        if (isDating.value)
+            viewerStore.fatedId = id;
+        else if (isUltimate.value)
+            viewerStore.ultimateId = id;
+        else
+            viewerStore.animation = id;
+    }
+});
+
+const zoom = computed(() => isCinematic.value ? cutscene.zoom.value : standing.zoom.value);
 
 function selectModel(id: string) {
     viewerStore.select(id);
@@ -256,6 +286,35 @@ function createExportSource(options: ScreenshotOptions, signal: AbortSignal) {
         : standing.createExport(options, signal);
 }
 
+async function hideFullscreenControls() {
+    if (!fullscreen.value || !ready.value)
+        return;
+
+    controlsHidden.value = true;
+    await nextTick();
+
+    if (controlsHidden.value)
+        showControlsButton.value?.focus({ preventScroll: true });
+}
+
+function zoomWithWheel(event: WheelEvent) {
+    if (!ready.value || controlsHidden.value || event.ctrlKey || event.metaKey || event.defaultPrevented)
+        return;
+
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? 16
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? Math.max(1, host.value?.clientHeight ?? 1)
+            : 1;
+
+    const delta = event.deltaY * unit;
+    if (!Number.isFinite(delta) || delta === 0)
+        return;
+
+    event.preventDefault();
+    player.zoomBy(Math.exp(-Math.max(-200, Math.min(200, delta)) * 0.0015));
+}
+
 watch(() => cutscene.state.value.time, (time) => {
     if (!scrubbing.value)
         position.value = time;
@@ -294,6 +353,11 @@ watch(() => settingsStore.audioLanguage, () => {
     animationExportOpen.value = false;
 });
 
+watch([fullscreen, playing, ready], ([active, isPlaying, isReady]) => {
+    if (!active || !isPlaying || !isReady)
+        controlsHidden.value = false;
+}, { flush: "sync" });
+
 onMounted(initialize);
 onBeforeUnmount(() => request?.abort());
 </script>
@@ -320,11 +384,13 @@ onBeforeUnmount(() => request?.abort());
         <div class="workspace grid min-h-0 grid-cols-[16rem_minmax(0,1fr)_20rem] max-lg:grid-cols-1" :class="{ 'mobile-open': mobileOpen }">
             <aside class="controls-sidebar flex min-h-0 min-w-0 flex-col gap-3 bg-gray-800 p-2" aria-label="Animation controls">
                 <div class="tabs flex self-start gap-1 rounded-md bg-gray-700 p-1">
-                    <button class="active" type="button">Controls</button>
-                    <button type="button" title="Layers are not yet available" disabled>Layers</button>
+                    <button :class="{ active: sidebarTab === 'controls' }" type="button" @click="sidebarTab = 'controls'">Controls</button>
+                    <button :class="{ active: sidebarTab === 'layers' }" type="button" @click="sidebarTab = 'layers'">Layers</button>
                 </div>
 
-                <div class="animation-section flex min-h-0 flex-1 flex-col gap-2">
+                <LayerPanel v-if="sidebarTab === 'layers'" :layers="layers" :disabled="!ready" />
+
+                <div v-else class="animation-section flex min-h-0 flex-1 flex-col gap-2">
                     <span>Animations</span>
                     <input v-if="isDating" v-model="animationSearch" class="animation-search" type="search" placeholder="Search animations..." aria-label="Search animations">
 
@@ -346,7 +412,12 @@ onBeforeUnmount(() => request?.abort());
                 <div class="controls-bottom mt-auto flex flex-col gap-2">
                     <label class="field flex flex-col gap-2">
                         Animation Category
-                        <select :value="viewerStore.mode" aria-label="Animation category" @change="selectMode(($event.target as HTMLSelectElement).value)">
+                        <select
+                            v-memo="[viewerStore.selectedId, viewerStore.mode, ultimateOptions.length, fatedOptions.length]"
+                            :value="viewerStore.mode"
+                            aria-label="Animation category"
+                            @change="selectMode(($event.target as HTMLSelectElement).value)"
+                        >
                             <option value="character">Character</option>
                             <option value="ultimate" :disabled="!ultimateOptions.length">Ultimate</option>
                             <option value="dating" :disabled="!fatedOptions.length">Fated Guest</option>
@@ -362,7 +433,6 @@ onBeforeUnmount(() => request?.abort());
                     </label>
 
                     <div class="button-row flex items-center gap-2">
-                        <button type="button" :disabled="!ready" @click="player.resetView">Reset View</button>
                         <button class="primary" type="button" :disabled="!ready" @click="toggle">{{ playing ? "Pause" : "Play" }}</button>
                     </div>
 
@@ -381,14 +451,85 @@ onBeforeUnmount(() => request?.abort());
             </aside>
 
             <section class="stage min-h-0 min-w-0 p-2" :aria-label="selected?.label ?? 'Animation viewer'">
-                <div class="canvas-frame relative h-full w-full overflow-hidden" :style="{ backgroundColor: background }">
-                    <div ref="host" class="canvas-host absolute inset-0"></div>
+                <div
+                    ref="canvasFrame"
+                    :data-fullscreen="fullscreen"
+                    :class="{ 'fullscreen-view': fullscreen, 'controls-hidden': controlsHidden }"
+                    class="canvas-frame relative h-full w-full overflow-hidden"
+                    :style="{ backgroundColor: background }"
+                >
+                    <div ref="host" class="canvas-host absolute inset-0" @wheel="zoomWithWheel"></div>
 
-                    <div class="canvas-tools absolute top-2 left-3 z-10 flex items-center gap-2">
-                        <button type="button" aria-label="Inspect animation" title="Inspect mode is not yet available" disabled><InspectAnimationIcon :active="false" /></button>
-                        <button type="button" aria-label="Select layers" title="Layers are not yet available" disabled><LayerSelectIcon :active="false" /></button>
-                        <button type="button" :disabled="!ready" aria-label="Zoom out" @click="player.zoomBy(1 / 1.2)"><MinusIcon /></button>
-                        <button type="button" :disabled="!ready" aria-label="Zoom in" @click="player.zoomBy(1.2)"><PlusIcon /></button>
+                    <div v-show="!controlsHidden" class="canvas-tools absolute top-2 left-3 z-40 flex items-center gap-2">
+                        <button type="button" :aria-label="fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'" :aria-pressed="fullscreen" @click="toggleFullscreen">
+                            <FullscreenIcon :active="fullscreen" />
+                        </button>
+                        <button
+                            v-if="fullscreen"
+                            type="button"
+                            :disabled="!ready"
+                            aria-label="Hide controls"
+                            title="Hide controls; click the canvas to show them"
+                            @click="hideFullscreenControls"
+                        >
+                            <InspectAnimationIcon :active="false" />
+                        </button>
+                        <button type="button" :disabled="!ready" aria-label="Select layers" :aria-pressed="layers?.state.picking ?? false" @click="layers?.setPicking(!layers.state.picking)">
+                            <LayerSelectIcon :active="layers?.state.picking ?? false" />
+                        </button>
+                    </div>
+
+                    <div v-show="!controlsHidden" class="canvas-zoom" role="group" aria-label="View zoom">
+                        <button type="button" :disabled="!ready || zoom <= 0.25" aria-label="Zoom out" @click="player.zoomBy(1 / 1.2)">
+                            <MinusIcon />
+                        </button>
+                        <button type="button" class="zoom-reset" :disabled="!ready" aria-label="Reset view" title="Reset zoom and position" @click="player.resetView">
+                            {{ Math.round(zoom * 100) }}%
+                        </button>
+                        <button type="button" :disabled="!ready || zoom >= 4" aria-label="Zoom in" @click="player.zoomBy(1.2)">
+                            <PlusIcon />
+                        </button>
+                    </div>
+
+                    <aside v-show="!controlsHidden" v-if="layers?.state.picking && ready" class="layer-hint" aria-label="Layer selection">
+                        <div class="layer-selected" aria-live="polite">
+                            <LayerSelectIcon :active="true" />
+                            <strong>{{ selectedLayer || "Click a layer to select" }}</strong>
+                        </div>
+                        <div class="layer-shortcuts">
+                            <span><kbd>H</kbd> Hide</span>
+                            <span><kbd>U</kbd> Undo</span>
+                            <span><kbd>Esc</kbd> {{ fullscreen ? "Exit fullscreen" : "Reset" }}</span>
+                        </div>
+                    </aside>
+
+                    <div v-if="fullscreen" v-show="!controlsHidden" class="fullscreen-controls">
+                        <button
+                            type="button"
+                            class="fullscreen-play"
+                            :disabled="!ready"
+                            :aria-label="playing ? 'Pause animation' : 'Play animation'"
+                            :title="playing ? 'Pause animation' : 'Play animation'"
+                            @click="toggle"
+                        >
+                            <PauseIcon v-if="playing" aria-hidden="true" />
+                            <PlayIcon v-else aria-hidden="true" />
+                        </button>
+
+                        <label class="fullscreen-animation">
+                            <span>Animation</span>
+                            <select
+                                v-memo="[fullscreenAnimation, fullscreenAnimations, ready]"
+                                v-model="fullscreenAnimation"
+                                :disabled="!ready"
+                                aria-label="Fullscreen animation"
+                            >
+                                <option v-for="option in fullscreenAnimations" :key="option.id" :value="option.id">{{ option.label }}</option>
+                            </select>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </label>
                     </div>
 
                     <ModelLoading
@@ -399,6 +540,7 @@ onBeforeUnmount(() => request?.abort());
 
                     <template v-if="isCinematic && ready">
                         <input
+                            v-show="!controlsHidden"
                             v-if="duration !== null"
                             v-model.number="position"
                             class="absolute right-3 bottom-2 left-3 z-10 accent-purple-400"
@@ -412,10 +554,24 @@ onBeforeUnmount(() => request?.abort());
                             @change="seek"
                             @pointercancel="scrubbing = false"
                         >
-                        <span class="pointer-events-none absolute right-3 bottom-8 z-10 rounded bg-black/60 px-2 text-xs" aria-label="Cutscene time">
+                        <span v-show="!controlsHidden" class="pointer-events-none absolute right-3 bottom-8 z-10 rounded bg-black/60 px-2 text-xs" aria-label="Cutscene time">
                             {{ cutscene.state.value.time.toFixed(2) }} / {{ duration === null ? "∞" : duration.toFixed(2) }} s
                         </span>
                     </template>
+                    <button
+                        v-if="controlsHidden"
+                        ref="showControlsButton"
+                        type="button"
+                        class="show-controls"
+                        aria-label="Show controls"
+                        @pointerdown.stop
+                        @pointerup.stop
+                        @click.stop="controlsHidden = false"
+                        @dblclick.stop
+                        @wheel.prevent
+                        @keydown.stop
+                        @keydown.tab.prevent="controlsHidden = false"
+                    ></button>
                 </div>
 
                 <span class="sr-only" role="status">{{ voiceLoading ? "Loading voices" : status }}</span>
@@ -632,6 +788,267 @@ select:focus-visible {
 .mobile-toggle,
 .mobile-links {
     display: none !important;
+}
+
+.canvas-frame.fullscreen-view {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    width: 100vw;
+    height: 100dvh;
+}
+
+.fullscreen-controls {
+    position: absolute;
+    left: max(0.75rem, env(safe-area-inset-left));
+    bottom: max(3.5rem, calc(env(safe-area-inset-bottom) + 2.5rem));
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: min(24rem, calc(100% - 1.5rem));
+    padding: 0.375rem;
+    border: 1px solid rgb(148 163 184 / 25%);
+    border-radius: 0.875rem;
+    background: rgb(15 23 42 / 88%);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 25%);
+    backdrop-filter: blur(8px);
+}
+
+.fullscreen-play {
+    display: flex;
+    flex: 0 0 2.75rem;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    background: #7c3aed;
+    color: #ffffff;
+    transition: background-color 120ms;
+}
+
+.fullscreen-play:not(:disabled):hover {
+    background: #8b5cf6;
+}
+
+.fullscreen-animation {
+    position: relative;
+    display: block;
+    flex: 1;
+    min-width: 0;
+    min-height: 2.75rem;
+    border-radius: 0.625rem;
+    background: rgb(51 65 85 / 65%);
+}
+
+.fullscreen-animation span {
+    position: absolute;
+    top: 0.25rem;
+    left: 0.625rem;
+    color: #cbd5e1;
+    font-size: 0.6875rem;
+    line-height: 0.75rem;
+    pointer-events: none;
+}
+
+.fullscreen-animation select {
+    appearance: none;
+    height: 2.75rem;
+    padding: 1rem 2rem 0.25rem 0.625rem;
+    border: 0;
+    background: transparent;
+    color: #f8fafc;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.fullscreen-animation option {
+    background: #1e293b;
+    color: #f8fafc;
+}
+
+.fullscreen-animation svg {
+    position: absolute;
+    top: 50%;
+    right: 0.625rem;
+    width: 1rem;
+    height: 1rem;
+    transform: translateY(-50%);
+    color: #cbd5e1;
+    pointer-events: none;
+}
+
+.fullscreen-play:focus-visible,
+.fullscreen-animation:focus-within {
+    outline: 2px solid #c4b5fd;
+    outline-offset: 3px;
+}
+
+.fullscreen-animation select:focus-visible {
+    outline: none;
+}
+
+.layer-hint {
+    position: absolute;
+    top: 3.75rem;
+    right: 0.75rem;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    width: min(20rem, calc(100% - 1.5rem));
+    padding: 0.75rem 0.875rem;
+    border: 1px solid rgb(148 163 184 / 25%);
+    border-radius: 0.625rem;
+    background: rgb(15 23 42 / 88%);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 20%);
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+}
+
+.layer-selected {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    color: #f1f5f9;
+}
+
+.layer-selected :deep(svg) {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    color: #c4b5fd;
+}
+
+.layer-selected strong {
+    overflow: hidden;
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.layer-shortcuts {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    color: #cbd5e1;
+    font-size: 0.75rem;
+}
+
+.layer-shortcuts span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    white-space: nowrap;
+}
+
+.layer-shortcuts kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.375rem;
+    height: 1.375rem;
+    padding: 0 0.25rem;
+    border: 1px solid rgb(148 163 184 / 30%);
+    border-radius: 0.25rem;
+    background: rgb(51 65 85 / 75%);
+    color: #f1f5f9;
+    font-family: inherit;
+    font-size: 0.6875rem;
+}
+
+.canvas-tools {
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border: 1px solid rgb(148 163 184 / 25%);
+    border-radius: 0.625rem;
+    background: rgb(15 23 42 / 88%);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+    backdrop-filter: blur(8px);
+}
+
+.canvas-tools button {
+    border-radius: 0.375rem;
+    color: #f8fafc;
+    transition: background-color 120ms, color 120ms;
+}
+
+.canvas-tools button:not(:disabled):hover {
+    background: rgb(148 163 184 / 20%);
+}
+
+.canvas-tools button[aria-pressed="true"] {
+    background: rgb(139 92 246 / 30%);
+    color: #ddd6fe;
+}
+
+.controls-hidden .canvas-host :deep(.scene-layer-overlay) {
+    display: none;
+}
+
+.show-controls {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    outline: none;
+    cursor: none;
+    touch-action: none;
+}
+
+.canvas-zoom {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.75rem;
+    z-index: 40;
+    display: flex;
+    overflow: hidden;
+    border: 1px solid rgb(148 163 184 / 25%);
+    border-radius: 0.625rem;
+    background: rgb(15 23 42 / 88%);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+    backdrop-filter: blur(8px);
+}
+
+.canvas-zoom button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    color: #f8fafc;
+    transition: background-color 120ms;
+}
+
+.canvas-zoom button + button {
+    border-left: 1px solid rgb(148 163 184 / 25%);
+}
+
+.canvas-zoom .zoom-reset {
+    width: 4rem;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.canvas-zoom :deep(svg) {
+    width: 1rem;
+    height: 1rem;
+}
+
+.canvas-zoom button:not(:disabled):hover {
+    background: rgb(148 163 184 / 20%);
+}
+
+.canvas-zoom button:focus-visible {
+    outline: 2px solid #c4b5fd;
+    outline-offset: -3px;
 }
 
 @media (max-width: 1151px) {

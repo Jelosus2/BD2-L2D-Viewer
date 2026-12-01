@@ -1,6 +1,7 @@
+import { LayeredSpine } from "./LayeredSpine";
 import { Physics, Spine } from "@esotericsoftware/spine-pixi-v7";
 
-export class SceneSpine extends Spine {
+export class SceneSpine extends LayeredSpine {
     constructor(...args: ConstructorParameters<typeof Spine>) {
         super(...args);
         super.internalUpdate(0, 0);

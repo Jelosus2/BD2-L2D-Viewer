@@ -7,12 +7,13 @@ import { resolveRectLayout } from "./resolveRectLayout";
 import { SceneSlotMesh } from "./SceneSlotMesh";
 import { captureScreenshot } from "@/scene/captureScreenshot";
 import { createStandingAnimationSource } from "@/scene/createStandingAnimationSource";
+import { LayeredSpine } from "./LayeredSpine";
+import { createSceneLayers, type SceneLayers } from "@/scene/createSceneLayers";
 import { ALPHA_MODES, Application, BaseTexture, Container, extensions, type FederatedPointerEvent } from "pixi.js";
 import {
     AtlasAttachmentLoader,
     DarkTintRenderer,
     SkeletonBinary,
-    Spine,
     SpineTexture,
     TextureAtlas,
 } from "@esotericsoftware/spine-pixi-v7";
@@ -20,8 +21,10 @@ import {
 extensions.add(DarkTintRenderer);
 
 export interface StandingPlayer {
-    dispose(): void;
     animations: string[];
+    readonly layers: SceneLayers;
+    readonly zoom: number;
+    dispose(): void;
     setAnimation(name: string): void;
     setPlaying(value: boolean): void;
     setSpeed(value: number): void;
@@ -43,6 +46,7 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
     let playing = true;
     let speed = 1;
     let selectedAnimation = "";
+    let layers: SceneLayers | undefined;
 
     function dispose() {
         if (disposed)
@@ -57,6 +61,8 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
 
         if (onVisibility)
             document.removeEventListener("visibilitychange", onVisibility);
+
+        layers?.dispose();
 
         app?.destroy(true, {
             children: true,
@@ -171,7 +177,7 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
         app = application;
         host.appendChild(application.view);
 
-        const spine = new Spine(data, {
+        const spine = new LayeredSpine(data, {
             autoUpdate: false,
             slotMeshFactory: () => new SceneSlotMesh()
         });
@@ -271,6 +277,9 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
             application.render();
         }
 
+        layers = createSceneLayers(application);
+        layers.bind(new Map([["export-spine", spine]]));
+
         setAnimation("");
 
         let gesture: { id: number; x: number; y: number; moved: boolean } | undefined;
@@ -323,7 +332,7 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
             const current = spine.state.getCurrent(0);
             const motion = data.findAnimation("motion");
             if (
-                !playing || !click || click.id !== event.pointerId || click.moved ||
+                layers!.state.picking || !playing || !click || click.id !== event.pointerId || click.moved ||
                 Math.hypot(event.clientX - click.x, event.clientY - click.y) > 8 ||
                 current?.animation?.name !== "idle" || current.next || !motion ||
                 !data.findAnimation("idle") || onInteract?.() === false
@@ -419,8 +428,12 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
         onVisibility();
 
         return {
-            dispose,
             animations: data.animations.map((animation) => animation.name),
+            layers,
+            get zoom() {
+                return view.zoom;
+            },
+            dispose,
             setAnimation,
             setPlaying(value) {
                 if (disposed)
@@ -457,7 +470,8 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
                         y: view.y / Math.max(1, host.clientHeight),
                         zoom: view.zoom
                     },
-                    [controller.signal, selection]
+                    [controller.signal, selection],
+                    layers!.snapshot()
                 );
             }
         };

@@ -12,6 +12,7 @@ import { createSceneMediaPool } from "./createSceneMediaPool";
 import { sceneGraphKey } from "./sceneGraphKey";
 import { captureScreenshot } from "@/scene/captureScreenshot";
 import { createAnimationSource } from "./createAnimationSource";
+import { createSceneLayers, type SceneLayers } from "./createSceneLayers";
 import { Application, Renderer, Container } from "pixi.js";
 
 export interface CutscenePreviewSnapshot {
@@ -22,6 +23,8 @@ export interface CutscenePreviewSnapshot {
 
 export interface CutscenePreview {
     readonly snapshot: CutscenePreviewSnapshot;
+    readonly layers: SceneLayers;
+    readonly zoom: number;
     play(): Promise<void>;
     pause(): void;
     replay(): Promise<void>;
@@ -66,6 +69,7 @@ export async function createCutscenePreview(
     let removeInteraction: (() => void) | undefined;
     let activeLoad: AbortController | undefined;
     let graphKey: string | undefined;
+    let layers: SceneLayers | undefined;
 
     function dispose() {
         if (disposed)
@@ -99,6 +103,8 @@ export async function createCutscenePreview(
 
         graph?.dispose();
         graph = undefined;
+
+        layers?.dispose();
 
         app?.destroy(true, { children: true, texture: false, baseTexture: false });
         app = undefined;
@@ -372,6 +378,7 @@ export async function createCutscenePreview(
         app.view.setAttribute("role", "img");
 
         host.appendChild(app.view);
+        layers = createSceneLayers(application);
 
         function layout(width: number, height: number, currentCamera: boolean) {
             const reference = width >= height
@@ -539,6 +546,8 @@ export async function createCutscenePreview(
                 nextAudio = undefined;
 
                 last = performance.now();
+
+                layers!.bind(graph!.spines, graph!.layerImages);
                 resize();
             }
             catch (error)
@@ -579,6 +588,10 @@ export async function createCutscenePreview(
             get snapshot() {
                 return { time: timeline!.time, duration: timeline!.duration, playing };
             },
+            get zoom() {
+                return view.zoom;
+            },
+            layers,
             setScene,
             play() {
                 return start(false);
@@ -688,7 +701,10 @@ export async function createCutscenePreview(
                         zoom: view.zoom
                     },
                     [controller.signal, selection],
-                    audioResources?.buffers
+                    audioResources?.buffers,
+                    undefined,
+                    undefined,
+                    layers!.snapshot()
                 );
             }
         };

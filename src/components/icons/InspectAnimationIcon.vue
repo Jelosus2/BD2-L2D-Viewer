@@ -1,3 +1,9 @@
+<script setup lang="ts">
+defineProps<{
+    active: boolean
+}>();
+</script>
+
 <template>
   <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor">
     <path
@@ -16,7 +22,3 @@
     />
   </svg>
 </template>
-
-<script setup lang="ts">
-defineProps<{ active: boolean }>()
-</script>

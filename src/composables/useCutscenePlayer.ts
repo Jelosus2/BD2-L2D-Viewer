@@ -8,7 +8,7 @@ import { loadCutsceneScene } from "@/data/loadCutsceneScene";
 import { createCutscenePreview } from "@/scene/createCutscenePreview";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useViewerStore } from "@/stores/viewerStore";
-import { onBeforeUnmount, ref, watch } from "vue";
+import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
 
 export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Readonly<Ref<CutscenePreviewEntry | undefined>>) {
     const settings = useSettingsStore();
@@ -17,6 +17,8 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
     const error = ref("");
     const state = ref<CutscenePreviewSnapshot>({ time: 0, duration: null, playing: false });
     const selectionVersion = ref(0);
+    const layers = shallowRef<CutscenePreview["layers"]>();
+    const zoom = ref(1);
     const scenes = new Map<string, CutsceneScene>();
 
     let lifetime: AbortController | undefined;
@@ -42,6 +44,8 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
         lifetime = undefined;
         player?.dispose();
         player = undefined;
+        layers.value = undefined;
+        zoom.value = 1;
         creating = undefined;
         currentScene = undefined;
         element = undefined;
@@ -166,6 +170,8 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
 
             currentScene = scene;
             state.value = created.snapshot;
+            layers.value = created.layers;
+            zoom.value = created.zoom;
             status.value = "Ready";
 
             if (previous?.playing)
@@ -206,6 +212,8 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
         status,
         error,
         state,
+        layers,
+        zoom,
         reload: () => {
             close();
             return load();
@@ -213,8 +221,18 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
         toggle: () => control((current) => state.value.playing ? current.pause() : current.play()),
         pause: () => control((current) => current.pause()),
         seek: (time: number) => control((current) => current.seek(time)),
-        zoomBy: (factor: number) => { void control((current) => current.zoomBy(factor)); },
-        resetView: () => { void control((current) => current.resetView()); },
+        zoomBy: (factor: number) => {
+            void control((current) => {
+                current.zoomBy(factor);
+                zoom.value = current.zoom;
+            });
+        },
+        resetView: () => {
+            void control((current) => {
+                current.resetView();
+                zoom.value = current.zoom;
+            });
+        },
         capture(options: ScreenshotOptions) {
             if (!player || status.value !== "Ready")
                 throw new Error("The model is not ready for a screenshot.");

@@ -4,12 +4,12 @@ import type { StandingPlayer } from "@/spine/createStandingPreview";
 import type { ScreenshotOptions } from "@/scene/captureScreenshot";
 import type { Ref } from "vue";
 
-import { onBeforeUnmount, ref, watch } from "vue";
 import { loadStandingScene } from "@/data/loadStandingScene";
 import { createStandingPreview } from "@/spine/createStandingPreview";
 import { createStandingVoices } from "@/audio/createStandingVoices";
 import { useViewerStore } from "@/stores/viewerStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
 
 export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Readonly<Ref<StandingPreviewEntry | undefined>>) {
     const store = useViewerStore();
@@ -18,6 +18,8 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
     const error = ref("");
     const animations = ref<string[]>([]);
     const voiceLoading = ref(false);
+    const layers = shallowRef<StandingPlayer["layers"]>();
+    const zoom = ref(1);
 
     let controller: AbortController | undefined;
     let voiceController: AbortController | undefined;
@@ -35,6 +37,8 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
         voicesReady = undefined;
         player?.dispose();
         player = undefined;
+        layers.value = undefined;
+        zoom.value = 1;
 
         animations.value = [];
         voiceLoading.value = false;
@@ -133,6 +137,8 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
             created.setSpeed(store.speed);
             created.setPlaying(store.playing);
 
+            layers.value = created.layers;
+            zoom.value = created.zoom;
             status.value = "Ready";
 
             await (voicesReady = loadVoices());
@@ -165,9 +171,23 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
         error,
         animations,
         voiceLoading,
+        layers,
+        zoom,
         reload,
-        zoomBy: (factor: number) => player?.zoomBy(factor),
-        resetView: () => player?.resetView(),
+        zoomBy: (factor: number) => {
+            if (!player)
+                return;
+
+            player.zoomBy(factor);
+            zoom.value = player.zoom;
+        },
+        resetView: () => {
+            if (!player)
+                return;
+
+            player.resetView();
+            zoom.value = player.zoom;
+        },
         capture(options: ScreenshotOptions) {
             if (!player || status.value !== "Ready")
                 throw new Error("The model is not ready for a screenshot.");

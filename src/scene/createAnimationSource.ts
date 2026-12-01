@@ -6,6 +6,7 @@ import type { AudioCue } from "@/types/audio";
 import { createCutsceneGraph } from "@/spine/createCutsceneGraph";
 import { createCutsceneTimeline } from "./createCutsceneTimeline";
 import { validateScreenshotSize } from "./captureScreenshot";
+import { hideSceneLayers } from "./createSceneLayers";
 import { Application, Container, Renderer } from "pixi.js";
 
 export interface AnimationSource {
@@ -35,7 +36,8 @@ export function createAnimationSource(
     signals: readonly AbortSignal[],
     buffers: ReadonlyMap<string, AudioBuffer> = new Map(),
     initialize?: (graph: ReturnType<typeof createCutsceneGraph>) => void,
-    cycleSeconds?: number | (() => number)
+    cycleSeconds?: number | (() => number),
+    hiddenLayers: readonly string[] = []
 ): AnimationSource {
     validateScreenshotSize(options.width, options.height);
 
@@ -163,6 +165,8 @@ export function createAnimationSource(
 
             timeline!.resume();
             timeline!.advance(time - timeline!.time);
+
+            hideSceneLayers(graph!.spines, graph!.layerImages, hiddenLayers);
             app.render();
         }
 
