@@ -14,6 +14,7 @@ export interface SpineMedia {
     defaultMixSeconds: number;
     mixes: Array<{ from: string; to: string; seconds: number }>;
     multiplyBlend?: "spine-ui" | "normal" | "mobile";
+    format?: "binary" | "json";
 }
 
 export interface ImageMedia {

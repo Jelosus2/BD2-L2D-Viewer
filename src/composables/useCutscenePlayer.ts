@@ -2,15 +2,21 @@ import type { CutscenePreviewEntry } from "@/data/loadCutscenePreviewIndex";
 import type { CutsceneScene } from "@/data/loadCutsceneScene";
 import type { CutscenePreview, CutscenePreviewSnapshot } from "@/scene/createCutscenePreview";
 import type { ScreenshotOptions } from "@/scene/captureScreenshot";
+import type { ImportedSpinePreset } from "@/data/applyImportedSpine";
 import type { Ref } from "vue";
 
 import { loadCutsceneScene } from "@/data/loadCutsceneScene";
 import { createCutscenePreview } from "@/scene/createCutscenePreview";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useViewerStore } from "@/stores/viewerStore";
+import { applyImportedCutscene } from "@/data/applyImportedSpine";
 import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
 
-export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Readonly<Ref<CutscenePreviewEntry | undefined>>) {
+export function useCutscenePlayer(
+    host: Ref<HTMLDivElement | null>,
+    entry: Readonly<Ref<CutscenePreviewEntry | undefined>>,
+    preset?: Readonly<Ref<ImportedSpinePreset | undefined>>
+) {
     const settings = useSettingsStore();
     const store = useViewerStore();
     const status = ref("Loading");
@@ -27,6 +33,7 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
     let player: CutscenePreview | undefined;
     let creating: Promise<CutscenePreview> | undefined;
     let currentScene: CutsceneScene | undefined;
+    let appliedPreset: ImportedSpinePreset | undefined;
 
     function invalidate() {
         request?.abort();
@@ -48,6 +55,7 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
         zoom.value = 1;
         creating = undefined;
         currentScene = undefined;
+        appliedPreset = undefined;
         element = undefined;
         scenes.clear();
 
@@ -135,6 +143,9 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
                 scenes.set(key, scene);
             }
 
+            const selectedPreset = preset?.value;
+            scene = applyImportedCutscene(scene, selectedPreset);
+
             current.signal.throwIfAborted();
 
             if (!creating)
@@ -165,6 +176,11 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
 
             created.setSpeed(store.speed);
 
+            if (selectedPreset !== appliedPreset)
+                created.resetView();
+
+            appliedPreset = selectedPreset;
+
             if (previous && created.snapshot.duration !== null)
                 created.seek(previous.time);
 
@@ -189,7 +205,7 @@ export function useCutscenePlayer(host: Ref<HTMLDivElement | null>, entry: Reado
 
     watch(() => store.selectedId, close, { flush: "sync" });
 
-    watch(entry, () => {
+    watch([entry, () => preset?.value], () => {
         if (entry.value)
             invalidate();
         else

@@ -24,7 +24,7 @@ export function createStandingAnimationSource(
         ...standing.component,
         id: "export-spine",
         mediaId: "export-model",
-        initialAnimation: sequence[0].animation
+        initialAnimation: sequence[0]?.animation ?? null
     };
 
     const scene: CutsceneScene = {

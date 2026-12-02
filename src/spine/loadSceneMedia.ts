@@ -2,8 +2,9 @@ import type { ImageMedia, MediaFile, SpineMedia } from "@/types/media";
 import type { SkeletonData } from "@esotericsoftware/spine-pixi-v7";
 
 import { readAsset } from "@/data/readAsset";
+import { parseSpineSkeleton } from "./parseSpineSkeleton";
 import { ALPHA_MODES, MIPMAP_MODES, WRAP_MODES, BaseTexture, Texture } from "pixi.js";
-import { AtlasAttachmentLoader, SkeletonBinary, SpineTexture, TextureAtlas } from "@esotericsoftware/spine-pixi-v7";
+import { SpineTexture, TextureAtlas } from "@esotericsoftware/spine-pixi-v7";
 
 export type LoadedMedia =
     | { kind: "image"; texture: Texture }
@@ -148,10 +149,7 @@ export async function loadSceneMedia(
             }
         }
 
-        const parser = new SkeletonBinary(new AtlasAttachmentLoader(atlas));
-        parser.scale = media.parseScale;
-
-        const data = parser.readSkeletonData(new Uint8Array(binary));
+        const data = parseSpineSkeleton(binary, atlas, media.format, media.parseScale);
         if (data.version !== media.version || !/^4\.2\.\d+$/.test(data.version))
             throw new Error(`Spine version mismatch: ${data.version}`);
 

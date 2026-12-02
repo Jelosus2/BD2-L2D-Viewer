@@ -9,14 +9,9 @@ import { captureScreenshot } from "@/scene/captureScreenshot";
 import { createStandingAnimationSource } from "@/scene/createStandingAnimationSource";
 import { LayeredSpine } from "./LayeredSpine";
 import { createSceneLayers, type SceneLayers } from "@/scene/createSceneLayers";
+import { parseSpineSkeleton } from "./parseSpineSkeleton";
 import { ALPHA_MODES, Application, BaseTexture, Container, extensions, type FederatedPointerEvent } from "pixi.js";
-import {
-    AtlasAttachmentLoader,
-    DarkTintRenderer,
-    SkeletonBinary,
-    SpineTexture,
-    TextureAtlas,
-} from "@esotericsoftware/spine-pixi-v7";
+import { DarkTintRenderer, SpineTexture, TextureAtlas } from "@esotericsoftware/spine-pixi-v7";
 
 extensions.add(DarkTintRenderer);
 
@@ -144,10 +139,7 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
             page.setTexture(spineTexture);
         }
 
-        const parser = new SkeletonBinary(new AtlasAttachmentLoader(atlas));
-        parser.scale = media.parseScale;
-        const data = parser.readSkeletonData(new Uint8Array(binary));
-
+        const data = parseSpineSkeleton(binary, atlas, media.format, media.parseScale);
         if (data.version !== media.version)
             throw new Error(`Spine version mismatch: ${data.version}`);
 

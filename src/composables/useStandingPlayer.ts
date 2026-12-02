@@ -2,6 +2,8 @@ import type { StandingPreviewEntry } from "@/data/loadStandingPreviewIndex";
 import type { StandingVoices } from "@/audio/createStandingVoices";
 import type { StandingPlayer } from "@/spine/createStandingPreview";
 import type { ScreenshotOptions } from "@/scene/captureScreenshot";
+import type { StandingScene } from "@/data/loadStandingScene";
+import type { ImportedSpinePreset } from "@/data/applyImportedSpine";
 import type { Ref } from "vue";
 
 import { loadStandingScene } from "@/data/loadStandingScene";
@@ -9,9 +11,15 @@ import { createStandingPreview } from "@/spine/createStandingPreview";
 import { createStandingVoices } from "@/audio/createStandingVoices";
 import { useViewerStore } from "@/stores/viewerStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { applyImportedStanding } from "@/data/applyImportedSpine";
 import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
 
-export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Readonly<Ref<StandingPreviewEntry | undefined>>) {
+export function useStandingPlayer(
+    host: Ref<HTMLDivElement | null>,
+    entry: Readonly<Ref<StandingPreviewEntry | undefined>>,
+    localScene?: Readonly<Ref<StandingScene | undefined>>,
+    preset?: Readonly<Ref<ImportedSpinePreset | undefined>>
+) {
     const store = useViewerStore();
     const settings = useSettingsStore();
     const status = ref("Loading");
@@ -111,7 +119,7 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
 
         try
         {
-            const scene = await loadStandingScene(selected.catalogUrl, current.signal);
+            const scene = localScene?.value ?? applyImportedStanding(await loadStandingScene(selected.catalogUrl, current.signal), preset?.value);
             current.signal.throwIfAborted();
 
             const created = await createStandingPreview(element, scene, current.signal, () => {
@@ -151,7 +159,7 @@ export function useStandingPlayer(host: Ref<HTMLDivElement | null>, entry: Reado
 
     const selectionVersion = ref(0);
 
-    watch(entry, () => {
+    watch([entry, () => preset?.value], () => {
         close();
         selectionVersion.value++;
     }, { flush: "sync" });

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { CutscenePreviewEntry } from "@/data/loadCutscenePreviewIndex";
 import type { ScreenshotOptions } from "@/scene/captureScreenshot";
+import type { ImportedSpine, SpineMatch } from "@/data/importSpineModel";
+import type { ImportedSpinePreset } from "@/data/applyImportedSpine";
 
 import icons from "@/utils/charIcons";
 import SettingsModal from "@/components/SettingsModal.vue";
@@ -9,8 +11,8 @@ import ModelLoading from "@/components/ModelLoading.vue";
 import ScreenshotModal from "@/components/ScreenshotModal.vue";
 import AnimationExportModal from "@/components/AnimationExportModal.vue";
 import LayerPanel from "@/components/LayerPanel.vue";
+import ImportSpineModal from "@/components/ImportSpineModal.vue";
 import PlusIcon from "@/components/icons/PlusIcon.vue";
-import BgUploadIcon from "@/components/icons/BgUploadIcon.vue";
 import KoFiIcon from "@/components/icons/KoFiIcon.vue";
 import PatreonIcon from "@/components/icons/PatreonIcon.vue";
 import SettingsIcon from "@/components/icons/SettingsIcon.vue";
@@ -32,7 +34,8 @@ import { useCutscenePlayer } from "@/composables/useCutscenePlayer";
 import { useViewerStore } from "@/stores/viewerStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useCanvasFullscreen } from "@/composables/useCanvasFullscreen";
-import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue";
+import { loadModelReleaseDates } from "@/data/loadModelReleaseDates";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, nextTick } from "vue";
 
 const host = ref<HTMLDivElement | null>(null);
 const items = ref<StandingPreviewEntry[]>([]);
@@ -60,6 +63,12 @@ const canvasFrame = ref<HTMLDivElement | null>(null);
 const sidebarTab = ref("controls");
 const controlsHidden = ref(false);
 const showControlsButton = ref<HTMLButtonElement | null>(null);
+const importOpen = ref(false);
+const importedModels = shallowRef<ImportedSpine[]>([]);
+const sortOrder = ref("name-asc");
+const releaseDates = ref(new Map<string, string>());
+
+const nameOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 const viewerStore = useViewerStore();
 const settingsStore = useSettingsStore();
@@ -67,11 +76,14 @@ const settingsStore = useSettingsStore();
 let request: AbortController | undefined;
 
 const selected = computed(() => items.value.find((item) => item.id === viewerStore.selectedId));
-const ultimateOptions = computed(() => ultimateById.value.get(viewerStore.selectedId) ?? []);
+const importedById = computed(() => new Map(importedModels.value.map(model => [model.entry.id, model])));
+const selectedImport = computed(() => importedById.value.get(viewerStore.selectedId));
+const sourceId = computed(() => selectedImport.value?.preset?.ownerId ?? viewerStore.selectedId);
+const ultimateOptions = computed(() => hasMode(viewerStore.selectedId, "ultimate") ? ultimateById.value.get(sourceId.value) ?? [] : []);
 const isUltimate = computed(() => viewerStore.mode === "ultimate");
 const isDating = computed(() => viewerStore.mode === "dating");
 const isCinematic = computed(() => viewerStore.mode !== "character");
-const fatedOptions = computed(() => fatedById.value.get(viewerStore.selectedId) ?? []);
+const fatedOptions = computed(() => hasMode(viewerStore.selectedId, "dating") ? fatedById.value.get(sourceId.value) ?? [] : []);
 
 const filteredFatedOptions = computed(() => {
     const terms = animationSearch.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -84,15 +96,20 @@ const cinematicEntry = computed(() => isDating.value
     ? fatedOptions.value.find((item) => item.id === viewerStore.fatedId)
     : isUltimate.value ? ultimateOptions.value.find((item) => item.id === viewerStore.ultimateId) : undefined);
 
-const standing = useStandingPlayer(host, standingEntry);
-const cutscene = useCutscenePlayer(host, cinematicEntry);
+const localScene = computed(() => selectedImport.value?.preset ? undefined : selectedImport.value?.scene);
+const activePreset = computed<ImportedSpinePreset | undefined>(() => {
+    const model = selectedImport.value;
+    return model?.preset && model.preset.mode === viewerStore.mode ? { model, match: model.preset } : undefined;
+});
+
+const standing = useStandingPlayer(host, standingEntry, localScene, activePreset);
+const cutscene = useCutscenePlayer(host, cinematicEntry, activePreset);
 const { active: fullscreen, toggle: toggleFullscreen } = useCanvasFullscreen(canvasFrame);
 
 const { animations, voiceLoading } = standing;
 
 const status = computed(() => isCinematic.value ? cutscene.status.value : standing.status.value);
 const error = computed(() => isCinematic.value ? cutscene.error.value : standing.error.value);
-
 const ready = computed(() => status.value === "Ready");
 const playing = computed(() => isCinematic.value ? cutscene.state.value.playing : viewerStore.playing);
 const duration = computed(() => cutscene.state.value.duration);
@@ -109,15 +126,34 @@ const filtered = computed(() => {
     return items.value.filter((item) => {
         if (category.value !== "all" && item.kind !== category.value)
             return false;
-        if (ultimateOnly.value && !ultimateById.value.has(item.id))
+        if (ultimateOnly.value && !hasMode(item.id, "ultimate"))
             return false;
-        if (fatedOnly.value && !fatedById.value.has(item.id))
+        if (fatedOnly.value && !hasMode(item.id, "dating"))
             return false;
 
-        const oldIds = Object.keys(aliases.value).filter((id) => aliases.value[id] === item.id);
-        const text = `${item.label} ${item.id} ${oldIds.join(" ")}`.toLowerCase();
+        const ownerId = sourceIdFor(item.id);
+        const owner = items.value.find(value => value.id === ownerId);
+        const oldIds = Object.keys(aliases.value).filter((id) => aliases.value[id] === ownerId);
+        const text = `${item.label} ${item.id} ${ownerId} ${owner?.label ?? ""} ${importedById.value.get(item.id)?.filename ?? ""} ${oldIds.join(" ")}`.toLowerCase();
 
         return terms.every((term) => text.includes(term));
+    }).sort((a, b) => {
+        const alphabetical = nameOrder.compare(a.label, b.label) || nameOrder.compare(a.id, b.id);
+
+        if (sortOrder.value.startsWith("release-"))
+        {
+            const first = releaseDates.value.get(sourceIdFor(a.id));
+            const second = releaseDates.value.get(sourceIdFor(b.id));
+
+            if (first && second)
+                return (sortOrder.value === "release-desc" ? second.localeCompare(first) : first.localeCompare(second)) || alphabetical;
+            if (first || second)
+                return first ? -1 : 1;
+
+            return alphabetical;
+        }
+
+        return sortOrder.value === "name-desc" ? -alphabetical : alphabetical;
     });
 });
 
@@ -141,12 +177,80 @@ const fullscreenAnimation = computed({
 
 const zoom = computed(() => isCinematic.value ? cutscene.zoom.value : standing.zoom.value);
 
+function sourceIdFor(id: string) {
+    return importedById.value.get(id)?.preset?.ownerId ?? id;
+}
+
+function hasMode(id: string, mode: "character" | "ultimate" | "dating") {
+    const model = importedById.value.get(id);
+    if (model)
+        return (model.preset?.mode ?? "character") === mode;
+
+    return mode === "character" || (mode === "ultimate" ? ultimateById.value : fatedById.value).has(id);
+}
+
 function selectModel(id: string) {
-    viewerStore.select(id);
+    if (viewerStore.selectedId !== id)
+    {
+        viewerStore.select(id);
+        const preset = importedById.value.get(id)?.preset;
+
+        if (preset)
+        {
+            viewerStore.mode = preset.mode;
+
+            if (preset.mode === "ultimate")
+                viewerStore.ultimateId = preset.optionId;
+            else if (preset.mode === "dating")
+                viewerStore.fatedId = preset.optionId;
+        }
+    }
+
     mobileOpen.value = false;
 }
 
+function importModel(model: ImportedSpine, match?: SpineMatch) {
+    if (match)
+    {
+        const owner = items.value.find(item => item.id === match.ownerId && item.kind !== "custom");
+        const options = match.mode === "ultimate"
+            ? ultimateById.value.get(match.ownerId)
+            : match.mode === "dating"
+                ? fatedById.value.get(match.ownerId)
+                : undefined;
+
+        if (!owner || match.mode !== "character" && !options?.some(option => option.id === match.optionId))
+            throw new Error("This BD2 setup is no longer available. Regenerate the model index.");
+
+        model.preset = match;
+        model.entry.catalogUrl = owner.catalogUrl;
+        model.entry.voices = match.mode === "character" ? owner.voices : null;
+    }
+
+    importedModels.value = [...importedModels.value, model];
+    items.value = [model.entry, ...items.value];
+    selectModel(model.entry.id);
+
+    search.value = "";
+    resetFilters();
+    mobileOpen.value = false;
+}
+
+function useOriginalModel() {
+    const preset = selectedImport.value?.preset;
+    if (!preset)
+        return;
+
+    const { mode, ultimateId, fatedId, animation } = viewerStore;
+
+    selectModel(preset.ownerId);
+    viewerStore.$patch({ mode, ultimateId, fatedId, animation });
+}
+
 function selectMode(value: string) {
+    if (selectedImport.value && value !== (selectedImport.value.preset?.mode ?? "character"))
+        return;
+
     animationSearch.value = "";
 
     if (value === "dating" && fatedOptions.value.length > 0)
@@ -210,9 +314,10 @@ async function initialize() {
         const index = await loadStandingPreviewIndex(current.signal);
         current.signal.throwIfAborted();
 
-        const [options, fated] = await Promise.all([
+        const [options, fated, dates] = await Promise.all([
             loadUltimateOptions(index, current.signal),
-            loadFatedGuestOptions(index, current.signal)
+            loadFatedGuestOptions(index, current.signal),
+            loadModelReleaseDates(index, current.signal).catch(() => null)
         ]);
         current.signal.throwIfAborted();
 
@@ -241,7 +346,8 @@ async function initialize() {
         ultimateById.value = options;
         fatedById.value = fated;
         aliases.value = index.aliases;
-        items.value = index.items;
+        releaseDates.value = dates ?? new Map<string, string>();
+        items.value = [...items.value.filter(item => item.kind === "custom"), ...index.items];
     }
     catch (reason)
     {
@@ -334,6 +440,16 @@ watch([() => viewerStore.selectedId, () => viewerStore.animation, () => viewerSt
     animationExportOpen.value = false;
 
     const url = new URL(window.location.href);
+
+    if (selected.value.kind === "custom")
+    {
+        for (const key of ["char", "type", "anim", "skin"])
+            url.searchParams.delete(key);
+
+        history.replaceState(history.state, "", url);
+        return;
+    }
+
     url.searchParams.set("char", viewerStore.selectedId);
     url.searchParams.set("type", viewerStore.mode);
 
@@ -359,7 +475,11 @@ watch([fullscreen, playing, ready], ([active, isPlaying, isReady]) => {
 }, { flush: "sync" });
 
 onMounted(initialize);
-onBeforeUnmount(() => request?.abort());
+
+onBeforeUnmount(() => {
+    request?.abort();
+    importedModels.value.forEach(model => model.dispose());
+});
 </script>
 
 <template>
@@ -367,8 +487,7 @@ onBeforeUnmount(() => request?.abort());
         <header class="navbar flex items-center justify-between gap-4 bg-black p-4 max-lg:gap-2 max-lg:p-2">
             <h1 class="text-3xl font-bold max-lg:text-lg">Brown Dust 2 L2D Viewer</h1>
             <nav class="nav-actions flex items-center gap-3" aria-label="Site navigation">
-                <button class="desktop-action" type="button" aria-label="Upload Spine" title="Upload is not yet available" disabled><PlusIcon /></button>
-                <button class="desktop-action" type="button" aria-label="Upload background" title="Background upload is not yet available" disabled><BgUploadIcon /></button>
+                <button class="desktop-action" type="button" aria-label="Import Spine model" title="Import Spine model" @click="importOpen = true"><PlusIcon /></button>
                 <a class="desktop-action" href="https://ko-fi.com/jelosus1" target="_blank" rel="noopener" aria-label="Ko-fi"><KoFiIcon /></a>
                 <a class="desktop-action" href="https://www.patreon.com/cw/jelosus1" target="_blank" rel="noopener" aria-label="Patreon"><PatreonIcon /></a>
                 <button type="button" aria-label="Settings" @click="settingsOpen = true"><SettingsIcon /></button>
@@ -386,6 +505,11 @@ onBeforeUnmount(() => request?.abort());
                 <div class="tabs flex self-start gap-1 rounded-md bg-gray-700 p-1">
                     <button :class="{ active: sidebarTab === 'controls' }" type="button" @click="sidebarTab = 'controls'">Controls</button>
                     <button :class="{ active: sidebarTab === 'layers' }" type="button" @click="sidebarTab = 'layers'">Layers</button>
+                </div>
+
+                <div v-if="activePreset" class="flex shrink-0 flex-col items-start gap-1 rounded border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-xs text-violet-200">
+                    <span>Imported model active</span>
+                    <button type="button" class="text-slate-200 underline underline-offset-2" @click="useOriginalModel">Use original model</button>
                 </div>
 
                 <LayerPanel v-if="sidebarTab === 'layers'" :layers="layers" :disabled="!ready" />
@@ -418,7 +542,7 @@ onBeforeUnmount(() => request?.abort());
                             aria-label="Animation category"
                             @change="selectMode(($event.target as HTMLSelectElement).value)"
                         >
-                            <option value="character">Character</option>
+                            <option value="character" :disabled="!hasMode(viewerStore.selectedId, 'character')">Character</option>
                             <option value="ultimate" :disabled="!ultimateOptions.length">Ultimate</option>
                             <option value="dating" :disabled="!fatedOptions.length">Fated Guest</option>
                         </select>
@@ -444,6 +568,7 @@ onBeforeUnmount(() => request?.abort());
                 </div>
 
                 <nav class="mobile-links flex-wrap gap-4 p-2 text-sm" aria-label="More links">
+                    <button type="button" @click="importOpen = true">Import Spine</button>
                     <a href="https://github.com/Jelosus2/BD2-L2D-Viewer" target="_blank" rel="noopener">GitHub</a>
                     <a href="https://ko-fi.com/jelosus1" target="_blank" rel="noopener">Ko-fi</a>
                     <button type="button" @click="changelogOpen = true">Changelog</button>
@@ -592,25 +717,113 @@ onBeforeUnmount(() => request?.abort());
 
                 <div class="model-list flex-1 overflow-y-auto px-2 sidebar-scroll">
                     <button v-for="item in filtered" :key="item.id" class="character-row flex min-h-20 w-full items-center gap-2 rounded p-2 text-left" type="button" :aria-pressed="item.id === viewerStore.selectedId" @click="selectModel(item.id)">
-                        <img :src="icons[item.id] || icons.unknown" class="size-16 shrink-0 rounded-full object-cover" alt="" width="64" height="64" loading="lazy" decoding="async">
+                        <img :src="icons[sourceIdFor(item.id)] || icons.unknown" class="size-16 shrink-0 rounded-full object-cover" alt="" width="64" height="64" loading="lazy" decoding="async">
                         <span class="min-w-0 text-lg">{{ item.label }}</span>
-                        <span v-if="fatedById.has(item.id)" class="ml-auto shrink-0 rounded bg-blue-500 px-2 text-xs font-bold">FG</span>
-                        <span v-if="ultimateById.has(item.id)" class="ml-auto shrink-0 rounded bg-purple-500 px-2 text-xs font-bold">U</span>
+                        <span v-if="hasMode(item.id, 'dating')" class="ml-auto shrink-0 rounded bg-blue-500 px-2 text-xs font-bold">FG</span>
+                        <span v-if="hasMode(item.id, 'ultimate')" class="ml-auto shrink-0 rounded bg-purple-500 px-2 text-xs font-bold">U</span>
                     </button>
                     <p v-if="items.length && !filtered.length">No characters found.</p>
                 </div>
             </aside>
         </div>
 
-        <dialog ref="filtersDialog" class="filters m-auto rounded border border-gray-700 bg-gray-800 p-4 text-white" aria-labelledby="filters-title">
-            <h2 id="filters-title" class="mb-4 text-lg font-semibold">Filters</h2>
-            <button type="button" :aria-pressed="fatedOnly" @click="fatedOnly = !fatedOnly">Fated Guests</button>
-            <button type="button" :aria-pressed="ultimateOnly" @click="ultimateOnly = !ultimateOnly">Ultimate animations</button>
-            <button type="button" :aria-pressed="category === 'character'" @click="category = category === 'character' ? 'all' : 'character'">Playable characters</button>
-            <button type="button" :aria-pressed="category === 'npc'" @click="category = category === 'npc' ? 'all' : 'npc'">NPCs &amp; dialogue</button>
-            <button type="button" :disabled="category === 'all' && !ultimateOnly && !fatedOnly" @click="resetFilters">Reset filters</button>
-            <button type="button" @click="filtersDialog?.close()">Close</button>
+        <dialog ref="filtersDialog" class="filters m-auto rounded border border-gray-700 bg-gray-800 p-4 text-white shadow-xl" aria-labelledby="filters-title">
+            <div class="mb-4 flex items-center justify-between gap-3">
+                <h2 id="filters-title" class="text-lg font-semibold">Filters</h2>
+                <button type="button" class="filters-close flex size-8 items-center justify-center rounded transition-colors hover:bg-gray-700" aria-label="Close filters" @click="filtersDialog?.close()">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <path d="M6 6l12 12M18 6L6 18" />
+                    </svg>
+                </button>
+            </div>
+
+            <label class="mb-4 grid gap-2 text-sm">
+                Sort by
+                <select v-model="sortOrder" class="rounded border border-gray-600 px-3 py-2">
+                    <option value="name-asc">Name: A–Z</option>
+                    <option value="name-desc">Name: Z–A</option>
+                    <option value="release-desc" :disabled="!releaseDates.size">Release date: newest first</option>
+                    <option value="release-asc" :disabled="!releaseDates.size">Release date: oldest first</option>
+                </select>
+            </label>
+
+            <p v-if="!releaseDates.size" class="mb-4 text-sm text-gray-400">Release-date sorting is unavailable.</p>
+            <p v-else-if="sortOrder.startsWith('release-')" class="mb-4 text-sm text-gray-400">
+                Release dates from
+                <a href="https://browndust2.miraheze.org" target="_blank" rel="noopener noreferrer" class="underline">Brown Dust 2 Wiki</a>.
+                Entries without a date appear last.
+            </p>
+
+            <div class="space-y-3">
+                <button
+                    type="button"
+                    class="flex w-full items-center justify-between gap-3 rounded border px-3 py-3 text-left transition-colors"
+                    :class="fatedOnly ? 'border-blue-400 bg-blue-500/15' : 'border-gray-700 hover:bg-gray-700/70'"
+                    :aria-pressed="fatedOnly"
+                    @click="fatedOnly = !fatedOnly"
+                >
+                    <span class="text-sm text-gray-100">Fated Guest animations</span>
+                    <span class="flex h-6 shrink-0 items-center justify-center rounded bg-blue-500 px-2 text-xs font-bold text-white">FG</span>
+                </button>
+
+                <button
+                    type="button"
+                    class="flex w-full items-center justify-between gap-3 rounded border px-3 py-3 text-left transition-colors"
+                    :class="ultimateOnly ? 'border-purple-400 bg-purple-500/15' : 'border-gray-700 hover:bg-gray-700/70'"
+                    :aria-pressed="ultimateOnly"
+                    @click="ultimateOnly = !ultimateOnly"
+                >
+                    <span class="text-sm text-gray-100">Ultimate animations</span>
+                    <span class="flex h-6 shrink-0 items-center justify-center rounded bg-purple-500 px-2 text-xs font-bold text-white">U</span>
+                </button>
+
+                <button
+                    type="button"
+                    class="flex w-full items-center justify-between gap-3 rounded border px-3 py-3 text-left transition-colors"
+                    :class="category === 'character' ? 'border-emerald-400 bg-emerald-500/15' : 'border-gray-700 hover:bg-gray-700/70'"
+                    :aria-pressed="category === 'character'"
+                    @click="category = category === 'character' ? 'all' : 'character'"
+                >
+                    <span class="text-sm text-gray-100">Playable characters</span>
+                    <span class="flex h-6 shrink-0 items-center justify-center rounded bg-emerald-500 px-2 text-xs font-bold text-white">PC</span>
+                </button>
+
+                <button
+                    type="button"
+                    class="flex w-full items-center justify-between gap-3 rounded border px-3 py-3 text-left transition-colors"
+                    :class="category === 'npc' ? 'border-amber-400 bg-amber-500/15' : 'border-gray-700 hover:bg-gray-700/70'"
+                    :aria-pressed="category === 'npc'"
+                    @click="category = category === 'npc' ? 'all' : 'npc'"
+                >
+                    <span class="text-sm text-gray-100">NPCs</span>
+                    <span class="flex h-6 shrink-0 items-center justify-center rounded bg-amber-500 px-2 text-xs font-bold text-white">NPC</span>
+                </button>
+
+                <button
+                    type="button"
+                    class="flex w-full items-center justify-between gap-3 rounded border px-3 py-3 text-left transition-colors"
+                    :class="category === 'custom' ? 'border-slate-400 bg-slate-500/15' : 'border-gray-700 hover:bg-gray-700/70'"
+                    :aria-pressed="category === 'custom'"
+                    @click="category = category === 'custom' ? 'all' : 'custom'"
+                >
+                    <span class="text-sm text-gray-100">Imported models</span>
+                    <span class="flex h-6 shrink-0 items-center justify-center rounded bg-slate-500 px-2 text-xs font-bold text-white">IM</span>
+                </button>
+            </div>
+
+            <div class="mt-5 flex justify-end">
+                <button
+                    type="button"
+                    class="rounded bg-gray-700 px-3 py-2 text-sm transition-colors enabled:hover:bg-gray-600"
+                    :disabled="category === 'all' && !ultimateOnly && !fatedOnly"
+                    @click="resetFilters"
+                >
+                    Reset filters
+                </button>
+            </div>
         </dialog>
+
+        <ImportSpineModal v-if="importOpen" :import-model="importModel" @close="importOpen = false" />
 
         <ScreenshotModal
             v-if="screenshotOpen"
@@ -706,8 +919,7 @@ select,
     text-align: right;
 }
 
-.controls-bottom button,
-.filters button {
+.controls-bottom button {
     padding: 0.5rem 0.75rem;
     border-radius: 0.25rem;
     background: #4b5563;
@@ -757,15 +969,9 @@ select,
     background: rgb(0 0 0 / 60%);
 }
 
-.filters button {
-    display: block;
-    width: 100%;
-    margin-top: 0.5rem;
-    text-align: left;
-}
-
-.filters button[aria-pressed="true"] {
-    outline: 1px solid #a5b4fc;
+.filters-close svg {
+    width: 1.25rem;
+    height: 1.25rem;
 }
 
 button {

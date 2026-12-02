@@ -7,7 +7,7 @@ export interface StandingVoiceLine { line: number; file: MediaFile }
 export interface StandingPreviewEntry {
     id: string;
     label: string;
-    kind: "character" | "npc";
+    kind: "character" | "npc" | "custom";
     catalogUrl: string;
     voices: Record<StandingVoiceLanguage, StandingVoiceLine[]> | null;
 }
