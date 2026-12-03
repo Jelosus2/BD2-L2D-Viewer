@@ -4,8 +4,7 @@ export default [
     "changes": [
       "Added Venaka: Cheers to Victory icon and voices.",
       "Added Venaka: Cheers to Victory standing animations.",
-      "Added Venaka: Cheers to Victory ultimate animations.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Added Venaka: Cheers to Victory ultimate animations."
     ]
   },
   {
@@ -13,16 +12,14 @@ export default [
     "changes": [
       "Added Valze: Night of Betrayal and Liatris: Sweet Temptation icons and voices.",
       "Added Valze: Night of Betrayal and Liatris: Sweet Temptation standing animations.",
-      "Added Valze: Night of Betrayal and Liatris: Sweet Temptation ultimate animations.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Added Valze: Night of Betrayal and Liatris: Sweet Temptation ultimate animations."
     ]
   },
   {
     "date": "22/10/2026",
     "changes": [
       "Added Aquila: Sealed Desire ultimate animations.",
-      "Couldn't add Aquila: Sealed Desires fated guests animations due to a change in the format, it will be uploaded at a later date.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Couldn't add Aquila: Sealed Desires fated guests animations due to a change in the format, it will be uploaded at a later date."
     ]
   },
   {
@@ -30,8 +27,7 @@ export default [
     "changes": [
       "Added Tyr: Clumsy Wuff, Nekyndalia: Unraveling Mummy and Aquila: Sealed Desires icons and voices.",
       "Added Tyr: Clumsy Wuff, Nekyndalia: Unraveling Mummy and Aquila: Sealed Desires standing animations.",
-      "Added Tyr: Clumsy Wuff and Nekyndalia: Unraveling Mummy ultimate animations.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Added Tyr: Clumsy Wuff and Nekyndalia: Unraveling Mummy ultimate animations."
     ]
   },
   {
@@ -42,8 +38,7 @@ export default [
       "Added Ren Yamashiro: Role Reversal icon and voices.",
       "Made webm exports export at 60 fps no matter what GPU do you have.",
       "Fixed screenshot and animation export in Safari.",
-      "Fixed transparency issue in composite animations.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Fixed transparency issue in composite animations."
     ]
   },
   {
@@ -51,8 +46,7 @@ export default [
     "changes": [
       "Added Kyouka Uzen: Eternal Chains, Tenka Izumo: Ame-no-Mitori, Tenka Izumo: Special Date and Ren Yamashiro: Lord of the Cosmos icons and voices.",
       "Added Kyouka Uzen: Eternal Chains, Tenka Izumo: Ame-no-Mitori, Tenka Izumo: Special Date and Ren Yamashiro: Lord of the Cosmos standing animations.",
-      "Added Kyouka Uzen: Eternal Chains, Tenka Izumo: Ame-no-Mitori and Tenka Izumo: Special Date ultimate animations.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Added Kyouka Uzen: Eternal Chains, Tenka Izumo: Ame-no-Mitori and Tenka Izumo: Special Date ultimate animations."
     ]
   },
   {
@@ -61,8 +55,7 @@ export default [
       "Updated Yuri: Forever Mascot fated guest animations (forgot to do that in the last update).",
       "Added Blade: Tender Dream and Aquila: Savage Warrior character icons and voices.",
       "Added Blade: Tender Dream and Aquila: Savage Warrior standing animations.",
-      "Added Blade: Tender Dream and Aquila: Savage Warrior ultimate animations.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Added Blade: Tender Dream and Aquila: Savage Warrior ultimate animations."
     ]
   },
   {
@@ -71,8 +64,7 @@ export default [
       "Updated Glacia: Heavenly Guardian Successor ultimate animation.",
       "Added Helena: Sunny Inn Hand and Dalvi: Butterfly Dream ultimate animations.",
       "Added Dalvi: Bright Moon fated guest animations.",
-      "Display new or updated animations in the top of the character list with a ribbon",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Display new or updated animations in the top of the character list with a ribbon"
     ]
   },
   {
@@ -82,8 +74,7 @@ export default [
       "Added Sylvia: Crimson Lotus, Helena: Sunny Inn Hand, Dalvi: Butterfly Dream, Yuri: Forever Mascot and Glacia: Heavenly Guardian Successor standing animations.",
       "Added Sylvia: Crimson Lotus, Helena: Sunny Inn Hand, Dalvi: Butterfly Dream, Yuri: Forever Mascot and Glacia: Heavenly Guardian Successor voice lines.",
       "Added Sylvia: Crimson Lotus, Yuri: Forever Mascot and Glacia: Heavenly Guardian Successor ultimate animations.",
-      "Added Yuri: Forever Mascot fated guest animations.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Added Yuri: Forever Mascot fated guest animations."
     ]
   },
   {
@@ -101,16 +92,14 @@ export default [
     "date": "09/07/2026",
     "changes": [
       "Added all the NPC character standing animations (finally).",
-      "Added new filters: Playable Characters and NPCs.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Added new filters: Playable Characters and NPCs."
     ]
   },
   {
     "date": "02/07/2026",
     "changes": [
       "Added Elise: Naive Lady and Nebris: Lucky Bikini ultimate animations.",
-      "Added Elise: Naive Lady character icon.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Added Elise: Naive Lady character icon."
     ]
   },
   {
@@ -120,8 +109,7 @@ export default [
       "Updated Justia: Hot Summer Dream standing, ultimate and fated guest animations.",
       "Deleted all the fated guest animations with no background because I don't plan to add more of them.",
       "Added animation type filters for character search.",
-      "Added a functionality (the eye icon) that lets you toggle the UI to have a bigger space for the animation canvas by hidding some elements.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Added a functionality (the eye icon) that lets you toggle the UI to have a bigger space for the animation canvas by hidding some elements."
     ]
   },
   {
@@ -133,16 +121,14 @@ export default [
       "Added Scheherazade: Deliberate Ace fated guests animations.",
       "Updated Teresse: Milky Bikini fated guest animations.",
       "Fixed Mamonir: Miracle Marine composite 'cut_B_all' animation.",
-      "Fixed severe lag issues when watching fated guest animations after the rendering engine upgrade from the last update, in fact now it should be even smoother than before the engine upgrade.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Fixed severe lag issues when watching fated guest animations after the rendering engine upgrade from the last update, in fact now it should be even smoother than before the engine upgrade."
     ]
   },
   {
     "date": "23/05/2026",
     "changes": [
       "Added Mamonir: Miracle Marine ultimate animations.",
-      "Upgraded the rendering engine to support the new type of animations.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Upgraded the rendering engine to support the new type of animations."
     ],
   },
   {
@@ -150,8 +136,7 @@ export default [
     "changes": [
       "Added Palette: Miracle Violet ultimate and fated guest animations.",
       "Added layer selector feature with controls to toggle the layers on and off. Thanks omarcande for the Pull Request",
-      "Added zoom controls in case scroll wheel doesn't work properly",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Added zoom controls in case scroll wheel doesn't work properly"
     ]
   },
   {
@@ -159,8 +144,7 @@ export default [
     "changes": [
       "Added Liberta: Miracle Rose, Palette: Miracle Violet and Mamonir: Miracle Marine character icon.",
       "Added Liberta: Miracle Rose, Palette: Miracle Violet and Mamonir: Miracle Marine standing animations.",
-      "Added Liberta: Miracle Rose ultimate animations.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Added Liberta: Miracle Rose ultimate animations."
     ]
   },
   {
@@ -170,8 +154,7 @@ export default [
       "Added Ikaruga: Noble Flame standing animations.",
       "Added Ikaruga: Noble Flame ultimate animations.",
       "Updated Zenith: Stranger Bunny standing and ultimate animations.",
-      "Updated Helena: B-Rank Idol ultimate animations.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Updated Helena: B-Rank Idol ultimate animations."
     ]
   },
   {
@@ -180,8 +163,7 @@ export default [
       "Added Helena: Rising Star and Mamonir: Night of Death character icons.",
       "Added Helena: Rising Star and Mamonir: Night of Death standing animations.",
       "Added Helena: Rising Star and Mamonir: Night of Death ultimate animations.",
-      "Added the censored models for Seir: Demon's Daughter, Seir: B-Rank Idol, Rou: Red Hat and Refithea: Pure White Blessing.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Added the censored models for Seir: Demon's Daughter, Seir: B-Rank Idol, Rou: Red Hat and Refithea: Pure White Blessing."
     ]
   },
   {
@@ -191,8 +173,7 @@ export default [
       "Added Palette: Shattered Dream standing animations.",
       "Added Palette: Shattered Dream ultimate animations.",
       "Added Olivier: Retired Legend fated guest animations.",
-      "Updated Zenith: Stranger Bunny fated guest animations.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Updated Zenith: Stranger Bunny fated guest animations."
     ]
   },
   {
@@ -215,8 +196,7 @@ export default [
     "date": "31/01/2026",
     "changes": [
       "Added a section to play with the model layers.",
-      "Opened a Patreon account, you can find it in the navigation bar.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by donating in either my Ko-Fi or Patreon <3."
+      "Opened a Patreon account, you can find it in the navigation bar."
     ]
   },
   {
@@ -225,8 +205,7 @@ export default [
       "Added Blade: Onsen Swordfighter ultimate animation.",
       "Added Ventana: Onsen Practitioner fated guest animations.",
       "Fixed the standing animation for Sylvia: The Sword Queen.",
-      "Fixed mixed3_X_4 animations in Nebris: New Hire fated guests where her face would not render (probably fixed some other fated guests with this change)",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by clicking in the coffee icon in the navigation bar."
+      "Fixed mixed3_X_4 animations in Nebris: New Hire fated guests where her face would not render (probably fixed some other fated guests with this change)"
     ]
   },
   {
@@ -237,8 +216,7 @@ export default [
       "Added Liberta: Hedonist, Granadair: Shrine Maiden of Purification and Granadair: Queen of Gluttis standing animations.",
       "Added Liberta: Hedonist, Granadair: Shrine Maiden of Purification and Granadair: Queen of Gluttis ultimate animations.",
       "Added Liberta: Hedonist fated guests animations.",
-      "Fixed some localization issues: Anatasia -> Anastasia, Lathel: Medicinal Herb Tracker -> Lathel: Herb Tracker",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by clicking in the coffee icon in the navigation bar."
+      "Fixed some localization issues: Anatasia -> Anastasia, Lathel: Medicinal Herb Tracker -> Lathel: Herb Tracker"
     ]
   },
   {
@@ -246,8 +224,7 @@ export default [
     "changes": [
       "Added Tyr: Innocent Bunny ultimate animation.",
       "Added Tyr: Innocent Bunny fated guest animation.",
-      "Fixed the bug of fated guest animations displaying incorrect slots.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by clicking in the coffee icon in the navigation bar."
+      "Fixed the bug of fated guest animations displaying incorrect slots."
     ]
   },
   {
@@ -257,8 +234,7 @@ export default [
       "Added Darian: Bittersweet Bunny, Tyr: Innocent Bunny, Eleaneer: Shadow Bunny, Zenith: Stranger Bunny and Wilhelmina: Frozen Queen standing animations.",
       "Added Darian: Bittersweet Bunny, Eleaneer: Shadow Bunny, Zenith: Stranger Bunny, Wilhelmina: Frozen Queen, Celia: The Curse, Justia: Knight of Blood and Rafina: Steel Engine ultimate animations.",
       "Added Eclipse: Nightmare Bunny and Zenith: Stranger Bunny fated guests animations.",
-      "Added badges displaying available animation categories for each character.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by clicking in the coffee icon in the navigation bar."
+      "Added badges displaying available animation categories for each character."
     ]
   },
   {
@@ -267,8 +243,7 @@ export default [
       "Added Olivier: Faithful Wings character icon.",
       "Added Olivier: Faithful Wings standing and ultimate animations.",
       "Renamed Olivier: White Witch ➔ Olivier: Faithful Wings.",
-      "Fixed first couple of frames in animation exports starting in reverse.",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by clicking in the coffee icon in the navigation bar."
+      "Fixed first couple of frames in animation exports starting in reverse."
     ]
   },
   {
@@ -278,8 +253,7 @@ export default [
       "Added Granhildr: Boo Ghost and Sonya: Little Pumpkin Girl character icon.",
       "Added Granhildr: Boo Ghost and Sonya: Little Pumpkin Girl standing and ultimate animations.",
       "Added Angelica: Neon Savior fated guest animations.",
-      "Added smart skin selection to select a skin with content if the default one is empty (Happens with Angelica: Neon Savior fated guest skins).",
-      "As always, if you like my work and want to support me so I can keep working on adding more features and improving the site you can do so by clicking in the coffee icon in the navigation bar."
+      "Added smart skin selection to select a skin with content if the default one is empty (Happens with Angelica: Neon Savior fated guest skins)."
     ]
   },
   {

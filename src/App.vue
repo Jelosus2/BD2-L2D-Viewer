@@ -6,7 +6,6 @@ import type { ImportedSpinePreset } from "@/data/applyImportedSpine";
 
 import icons from "@/utils/charIcons";
 import SettingsModal from "@/components/SettingsModal.vue";
-import ChangelogModal from "@/components/ChangelogModal.vue";
 import ModelLoading from "@/components/ModelLoading.vue";
 import ScreenshotModal from "@/components/ScreenshotModal.vue";
 import AnimationExportModal from "@/components/AnimationExportModal.vue";
@@ -35,7 +34,10 @@ import { useViewerStore } from "@/stores/viewerStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useCanvasFullscreen } from "@/composables/useCanvasFullscreen";
 import { loadModelReleaseDates } from "@/data/loadModelReleaseDates";
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, nextTick } from "vue";
+import { loadContentRelease, type ContentBadge } from "@/data/loadContentRelease";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, nextTick, defineAsyncComponent } from "vue";
+
+const ChangelogModal = defineAsyncComponent(() => import("@/components/ChangelogModal.vue"));
 
 const host = ref<HTMLDivElement | null>(null);
 const items = ref<StandingPreviewEntry[]>([]);
@@ -67,6 +69,7 @@ const importOpen = ref(false);
 const importedModels = shallowRef<ImportedSpine[]>([]);
 const sortOrder = ref("name-asc");
 const releaseDates = ref(new Map<string, string>());
+const contentBadges = ref(new Map<string, ContentBadge>());
 
 const nameOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
@@ -137,24 +140,7 @@ const filtered = computed(() => {
         const text = `${item.label} ${item.id} ${ownerId} ${owner?.label ?? ""} ${importedById.value.get(item.id)?.filename ?? ""} ${oldIds.join(" ")}`.toLowerCase();
 
         return terms.every((term) => text.includes(term));
-    }).sort((a, b) => {
-        const alphabetical = nameOrder.compare(a.label, b.label) || nameOrder.compare(a.id, b.id);
-
-        if (sortOrder.value.startsWith("release-"))
-        {
-            const first = releaseDates.value.get(sourceIdFor(a.id));
-            const second = releaseDates.value.get(sourceIdFor(b.id));
-
-            if (first && second)
-                return (sortOrder.value === "release-desc" ? second.localeCompare(first) : first.localeCompare(second)) || alphabetical;
-            if (first || second)
-                return first ? -1 : 1;
-
-            return alphabetical;
-        }
-
-        return sortOrder.value === "name-desc" ? -alphabetical : alphabetical;
-    });
+    }).sort(compareEntries);
 });
 
 const layers = computed(() => isCinematic.value ? cutscene.layers.value : standing.layers.value);
@@ -314,39 +300,46 @@ async function initialize() {
         const index = await loadStandingPreviewIndex(current.signal);
         current.signal.throwIfAborted();
 
-        const [options, fated, dates] = await Promise.all([
+        const [options, fated, dates, release] = await Promise.all([
             loadUltimateOptions(index, current.signal),
             loadFatedGuestOptions(index, current.signal),
-            loadModelReleaseDates(index, current.signal).catch(() => null)
+            loadModelReleaseDates(index, current.signal).catch(() => null),
+            loadContentRelease(index, current.signal).catch(() => null)
         ]);
         current.signal.throwIfAborted();
 
+        releaseDates.value = dates ?? new Map<string, string>();
+        contentBadges.value = release && release.sources["ultimate-options"] === options.revision &&
+            release.sources["cutscene-previews"] === options.cutsceneRevision && release.sources["fated-guest-options"] === fated.revision
+            ? release.badges : new Map<string, ContentBadge>();
+
         const params = new URLSearchParams(window.location.search);
-        const id = params.get("char") ?? viewerStore.selectedId;
+        const id = params.get("char") ?? "";
         const canonical = index.aliases[id] ?? id;
-        const selectedId = index.items.some((item) => item.id === canonical) ? canonical : index.defaultId;
-        const choices = options.get(selectedId) ?? [];
-        const requested = params.get("anim");
+        const requestedEntry = index.items.find(item => item.id === canonical);
+        const selectedId = requestedEntry?.id ?? index.items.slice().sort(compareEntries)[0].id;
+        const choices = options.items.get(selectedId) ?? [];
+        const requested = requestedEntry ? params.get("anim") : null;
+        const mode = requestedEntry ? params.get("type") : null;
         const full = choices.find((item) => item.variant === "cutscene");
         const loop = choices.find((item) => item.variant === "loop");
         const choice = choices.find((item) => item.id === requested) ?? (requested === "loop" ? loop : full);
-        const ultimate = params.get("type") === "ultimate" && choice !== undefined;
-        const fatedChoices = fated.get(selectedId) ?? [];
+        const ultimate = mode === "ultimate" && choice !== undefined;
+        const fatedChoices = fated.items.get(selectedId) ?? [];
         const fatedChoice = fatedChoices.find((item) => item.id === requested || item.animation === requested) ?? fatedChoices[0];
-        const dating = params.get("type") === "dating" && fatedChoice !== undefined;
+        const dating = mode === "dating" && fatedChoice !== undefined;
 
         viewerStore.$patch({
             selectedId,
             mode: dating ? "dating" : ultimate ? "ultimate" : "character",
             fatedId: dating ? fatedChoice.id : "",
             ultimateId: ultimate ? choice.id : "",
-            animation: ultimate || dating ? "" : params.get("anim") ?? ""
+            animation: ultimate || dating ? "" : requested ?? ""
         });
 
-        ultimateById.value = options;
-        fatedById.value = fated;
+        ultimateById.value = options.items;
+        fatedById.value = fated.items;
         aliases.value = index.aliases;
-        releaseDates.value = dates ?? new Map<string, string>();
         items.value = [...items.value.filter(item => item.kind === "custom"), ...index.items];
     }
     catch (reason)
@@ -419,6 +412,29 @@ function zoomWithWheel(event: WheelEvent) {
 
     event.preventDefault();
     player.zoomBy(Math.exp(-Math.max(-200, Math.min(200, delta)) * 0.0015));
+}
+
+function compareEntries(a: StandingPreviewEntry, b: StandingPreviewEntry) {
+    const badgePriority = Number(b.kind !== "custom" && contentBadges.value.has(b.id)) - Number(a.kind !== "custom" && contentBadges.value.has(a.id));
+    if (badgePriority)
+        return badgePriority;
+
+    const alphabetical = nameOrder.compare(a.label, b.label) || nameOrder.compare(a.id, b.id);
+
+    if (sortOrder.value.startsWith("release-"))
+    {
+        const first = releaseDates.value.get(sourceIdFor(a.id));
+        const second = releaseDates.value.get(sourceIdFor(b.id));
+
+        if (first && second)
+            return (sortOrder.value === "release-desc" ? second.localeCompare(first) : first.localeCompare(second)) || alphabetical;
+        if (first || second)
+            return first ? -1 : 1;
+
+        return alphabetical;
+    }
+
+    return sortOrder.value === "name-desc" ? -alphabetical : alphabetical;
 }
 
 watch(() => cutscene.state.value.time, (time) => {
@@ -716,7 +732,23 @@ onBeforeUnmount(() => {
                 </p>
 
                 <div class="model-list flex-1 overflow-y-auto px-2 sidebar-scroll">
-                    <button v-for="item in filtered" :key="item.id" class="character-row flex min-h-20 w-full items-center gap-2 rounded p-2 text-left" type="button" :aria-pressed="item.id === viewerStore.selectedId" @click="selectModel(item.id)">
+                    <button
+                        v-for="item in filtered"
+                        :key="item.id"
+                        class="character-row relative flex min-h-20 w-full items-center gap-2 overflow-hidden rounded p-2 text-left"
+                        type="button"
+                        :aria-pressed="item.id === viewerStore.selectedId"
+                        @click="selectModel(item.id)"
+                    >
+                        <span
+                            v-if="item.kind !== 'custom' && contentBadges.has(item.id)"
+                            class="pointer-events-none absolute -left-7 top-2.5 z-10 w-24 -rotate-45 py-0.5 text-center text-[10px] font-black tracking-wider text-white shadow-md shadow-black/40"
+                            :class="contentBadges.get(item.id) === 'updated' ? 'bg-amber-500' : 'bg-emerald-500'"
+                            role="img"
+                            :aria-label="contentBadges.get(item.id) === 'updated' ? 'Updated entry' : 'New entry'"
+                        >
+                            {{ contentBadges.get(item.id) === "updated" ? "UPDATED" : "NEW" }}
+                        </span>
                         <img :src="icons[sourceIdFor(item.id)] || icons.unknown" class="size-16 shrink-0 rounded-full object-cover" alt="" width="64" height="64" loading="lazy" decoding="async">
                         <span class="min-w-0 text-lg">{{ item.label }}</span>
                         <span v-if="hasMode(item.id, 'dating')" class="ml-auto shrink-0 rounded bg-blue-500 px-2 text-xs font-bold">FG</span>

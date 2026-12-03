@@ -7,7 +7,7 @@ import { loadCutscenePreviewIndex } from "@/data/loadCutscenePreviewIndex";
 export async function loadUltimateOptions(
     standing: Awaited<ReturnType<typeof loadStandingPreviewIndex>>,
     signal: AbortSignal
-): Promise<Map<string, CutscenePreviewEntry[]>> {
+): Promise<{ revision: string; cutsceneRevision: string; items: Map<string, CutscenePreviewEntry[]> }> {
     const [bytes, cutscenes] = await Promise.all([
         readAsset({ url: "data/ultimate-options.json" }, signal, "no-store"),
         loadCutscenePreviewIndex(signal)
@@ -57,5 +57,5 @@ export async function loadUltimateOptions(
         throw new Error("Some prepared Ultimate animations are not linked.");
 
     signal.throwIfAborted();
-    return result;
+    return { revision: value.revision, cutsceneRevision: cutscenes.revision, items: result };
 }

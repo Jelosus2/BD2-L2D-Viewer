@@ -10,7 +10,7 @@ export interface FatedGuestOption extends CutscenePreviewEntry {
 export async function loadFatedGuestOptions(
     standing: Awaited<ReturnType<typeof loadStandingPreviewIndex>>,
     signal: AbortSignal
-): Promise<Map<string, FatedGuestOption[]>> {
+): Promise<{ revision: string; items: Map<string, FatedGuestOption[]> }> {
     const bytes = await readAsset({ url: "data/fated-guest-options.json" }, signal, "no-store");
     const value = JSON.parse(new TextDecoder().decode(bytes));
 
@@ -57,5 +57,5 @@ export async function loadFatedGuestOptions(
 
     signal.throwIfAborted();
 
-    return result;
+    return { revision: value.revision, items: result };
 }
