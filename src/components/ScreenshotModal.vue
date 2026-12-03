@@ -24,9 +24,11 @@ const currentCamera = ref(true);
 const preview = ref("");
 const busy = ref(true);
 const error = ref("");
+const saving = ref(false);
 
 let version = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
+let downloadUrl = "";
 
 const validation = computed(() => {
     try
@@ -43,8 +45,11 @@ const validation = computed(() => {
 function clearPreview() {
     if (preview.value)
         URL.revokeObjectURL(preview.value);
+    if (downloadUrl)
+        URL.revokeObjectURL(downloadUrl);
 
     preview.value = "";
+    downloadUrl = "";
 }
 
 function update() {
@@ -59,18 +64,12 @@ function update() {
     if (validation.value)
         return;
 
-    const options = {
-        width: width.value,
-        height: height.value,
-        transparent: transparent.value,
-        background: props.background,
-        currentCamera: currentCamera.value
-    };
+    const options = captureOptions();
 
     timer = setTimeout(async () => {
         try
         {
-            const blob = await props.capture(options);
+            const blob = await props.capture({ ...options, preview: true });
 
             if (version === current)
                 preview.value = URL.createObjectURL(blob);
@@ -88,17 +87,51 @@ function update() {
     }, 200);
 }
 
-function download() {
-    if (!preview.value || busy.value || validation.value || error.value)
+async function download() {
+    if (!preview.value || busy.value || saving.value || validation.value || error.value)
         return;
 
-    const link = document.createElement("a");
-    link.href = preview.value;
-    link.download = `${props.filename}-${width.value}x${height.value}.png`;
-    link.click();
+    const current = version;
+    saving.value = true;
+
+    try
+    {
+        if (!downloadUrl)
+        {
+            const blob = await props.capture(captureOptions());
+            if (version !== current)
+                return;
+
+            downloadUrl = URL.createObjectURL(blob);
+        }
+
+        const link = document.createElement("a");
+        link.href = downloadUrl;
+        link.download = `${props.filename}-${width.value}x${height.value}.png`;
+        link.click();
+    }
+    catch (reason)
+    {
+        if (version === current)
+            error.value = reason instanceof Error ? reason.message : String(reason);
+    }
+    finally
+    {
+        saving.value = false;
+    }
 }
 
-watch([width, height, transparent, currentCamera], update);
+function captureOptions(): ScreenshotOptions {
+    return {
+        width: width.value,
+        height: height.value,
+        transparent: transparent.value,
+        background: props.background,
+        currentCamera: currentCamera.value
+    };
+}
+
+watch([width, height, transparent, currentCamera, () => props.background], update);
 
 onMounted(() => {
     dialog.value!.showModal();
@@ -143,7 +176,7 @@ onBeforeUnmount(() => {
                 </button>
             </header>
 
-            <div class="preview" :aria-busy="busy">
+            <div class="preview" :aria-busy="busy || saving">
                 <img
                     v-if="preview"
                     :src="preview"
@@ -157,29 +190,29 @@ onBeforeUnmount(() => {
             <div class="dimensions">
                 <label>
                     Width (px)
-                    <input v-model.number="width" type="number" min="1" max="4096" step="1">
+                    <input v-model.number="width" type="number" min="1" max="4096" step="1" :disabled="saving">
                 </label>
                 <label>
                     Height (px)
-                    <input v-model.number="height" type="number" min="1" max="4096" step="1">
+                    <input v-model.number="height" type="number" min="1" max="4096" step="1" :disabled="saving">
                 </label>
             </div>
 
             <div class="options">
-                <label><input v-model="transparent" type="checkbox"> Transparent background</label>
-                <label><input v-model="currentCamera" type="checkbox"> Use current camera</label>
+                <label><input v-model="transparent" type="checkbox" :disabled="saving"> Transparent background</label>
+                <label><input v-model="currentCamera" type="checkbox" :disabled="saving"> Use current camera</label>
             </div>
 
-            <p class="hint">Scene backgrounds remain in transparent images.</p>
+            <p class="hint">Downloads use the selected resolution. Scene backgrounds remain in transparent images.</p>
 
             <footer>
                 <span>{{ width }} × {{ height }} px · PNG</span>
                 <button
                     type="button"
-                    :disabled="busy || !preview || !!validation || !!error"
+                    :disabled="busy || saving || !preview || !!validation || !!error"
                     @click="download"
                 >
-                    Download
+                    {{ saving ? "Preparing PNG..." : "Download" }}
                 </button>
             </footer>
         </dialog>

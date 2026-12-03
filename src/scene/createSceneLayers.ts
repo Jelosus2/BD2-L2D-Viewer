@@ -148,6 +148,15 @@ export function createSceneLayers(app: Application<HTMLCanvasElement>) {
         app.render();
     }
 
+    function undo() {
+        const id = state.hidden[state.hidden.length - 1];
+        if (disposed || !id)
+            return;
+
+        state.selected = id;
+        setVisible(id, true);
+    }
+
     function reset() {
         state.hidden = [];
         state.selected = "";
@@ -222,11 +231,7 @@ export function createSceneLayers(app: Application<HTMLCanvasElement>) {
         }
         else if (event.key.toLowerCase() === "u" && state.hidden.length)
         {
-            const id = state.hidden[state.hidden.length - 1];
-            setVisible(id, true);
-
-            state.selected = id;
-            app.render();
+            undo();
         }
         else if (event.key === "Escape" && !app.view.closest("[data-fullscreen=true]") && (state.hidden.length || state.selected))
         {
@@ -251,6 +256,7 @@ export function createSceneLayers(app: Application<HTMLCanvasElement>) {
     return {
         state,
         setVisible,
+        undo,
         reset,
         snapshot: () => [...state.hidden],
         setPicking(value: boolean) {

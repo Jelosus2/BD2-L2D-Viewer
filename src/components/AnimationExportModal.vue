@@ -2,9 +2,11 @@
 import type { ScreenshotOptions } from "@/scene/captureScreenshot";
 import type { AnimationSource } from "@/scene/createAnimationSource";
 import type { AnimationExportOptions } from "@/scene/exportAnimation";
+import type { FrameArchiveEstimate } from "@/utils/estimateFrameArchive";
 
 import { validateScreenshotSize } from "@/scene/captureScreenshot";
-import { exportAnimation, validateAnimationExport } from "@/scene/exportAnimation";
+import { animationFrameCount, exportAnimation, validateAnimationExport } from "@/scene/exportAnimation";
+import { estimateFrameArchive, formatArchiveBytes } from "@/utils/estimateFrameArchive";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 
 const props = defineProps<{
@@ -41,6 +43,9 @@ const progress = ref(0);
 const message = ref("");
 const time = ref(0);
 const resultUrl = ref("");
+const resultBytes = ref(0);
+const archiveEstimate = ref<FrameArchiveEstimate | null>(null);
+
 let request: AbortController | undefined;
 let job: AbortController | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -80,11 +85,15 @@ const validation = computed(() => {
     }
 });
 
+const frameCount = computed(() => animationFrameCount(options.value));
+
 function clearResult() {
     if (resultUrl.value)
         URL.revokeObjectURL(resultUrl.value);
 
     resultUrl.value = "";
+    resultBytes.value = 0;
+    archiveEstimate.value = null;
 }
 
 function closeSource() {
@@ -204,6 +213,7 @@ async function prepare(save: boolean) {
     busy.value = true;
     error.value = "";
     progress.value = 0;
+    message.value = kind.value === "frames" ? "Preparing ZIP" : "Preparing animation";
 
     try
     {
@@ -219,6 +229,7 @@ async function prepare(save: boolean) {
         if (job !== owner || source.value !== current || JSON.stringify(options.value) !== key)
             return;
 
+        resultBytes.value = blob.size;
         resultUrl.value = URL.createObjectURL(blob);
 
         if (save)
@@ -249,8 +260,57 @@ async function prepare(save: boolean) {
     }
 }
 
+async function estimateSize() {
+    if (!source.value || busy.value || validation.value || kind.value !== "frames")
+        return;
+
+    const current = source.value;
+    const settings = { ...options.value };
+    const key = JSON.stringify(settings);
+    const owner = new AbortController();
+    job = owner;
+
+    busy.value = true;
+    error.value = "";
+    progress.value = 0;
+    message.value = "Estimating ZIP size";
+
+    try
+    {
+        const estimate = await estimateFrameArchive(current, settings, owner.signal, (value, label) => {
+            if (job === owner && !owner.signal.aborted)
+            {
+                progress.value = value;
+                message.value = label;
+            }
+        });
+        owner.signal.throwIfAborted();
+
+        if (job === owner && source.value === current && JSON.stringify(options.value) === key)
+            archiveEstimate.value = estimate;
+    }
+    catch (reason)
+    {
+        if (job === owner && !owner.signal.aborted)
+            error.value = reason instanceof Error ? reason.message : String(reason);
+    }
+    finally
+    {
+        if (job === owner)
+        {
+            busy.value = false;
+            job = undefined;
+
+            if (source.value === current)
+                render();
+        }
+    }
+}
+
 watch([width, height, transparent, currentCamera], refresh);
 watch([kind, format, fps, seconds, includeAudio, voiceLineId, () => props.speed], () => {
+    job?.abort();
+
     if (!alphaAllowed.value)
         transparent.value = false;
 
@@ -415,6 +475,18 @@ onBeforeUnmount(() => {
             <p class="hint">{{ kind === "frames" ? "PNG frames are bundled in a ZIP." : "Preview prepares the playable video. Download uses the same file." }} Scene backgrounds remain in transparent exports.</p>
             <p v-if="kind === 'animation' && voiceLines.length && includeAudio" class="hint">The selected voice line plays once from the start.</p>
             <p v-if="source && kind === 'animation' && !source.audio.cues.length" class="hint">No audio is associated with this animation.</p>
+            <div v-if="kind === 'frames' && source && !validation" class="archive-size" aria-live="polite">
+
+                <span>{{ frameCount.toLocaleString() }} PNG frames</span>
+                <strong v-if="resultBytes">ZIP size: {{ formatArchiveBytes(resultBytes) }}</strong>
+                <template v-else-if="archiveEstimate">
+                    <strong>Estimated ZIP: ~{{ formatArchiveBytes(archiveEstimate.bytes) }}</strong>
+                    <span>Based on {{ archiveEstimate.samples }} sampled {{ archiveEstimate.samples === 1 ? "frame" : "frames" }}. Final size may differ.</span>
+                </template>
+                <span v-else>Estimate the ZIP size before downloading.</span>
+                <p v-if="(resultBytes || archiveEstimate?.bytes || 0) >= 1024 ** 3" class="archive-warning">Large archives may exceed your browser's size or memory limits.</p>
+            </div>
+
             <p v-if="error || validation" class="export-error" role="alert">{{ error || validation }}</p>
             <div v-if="busy" class="export-progress" role="status">
                 <span>{{ message }}</span>
@@ -426,7 +498,13 @@ onBeforeUnmount(() => {
                     <button v-if="busy" type="button" @click="job?.abort()">Cancel</button>
                     <template v-else>
                         <button v-if="kind === 'animation'" type="button" :disabled="preparing || !source || !!validation" @click="prepare(false)">{{ resultUrl ? "Play preview" : "Preview" }}</button>
-                        <button type="button" :disabled="preparing || !source || !!validation" @click="prepare(true)">Download</button>
+                        <button
+                            type="button"
+                            :disabled="preparing || !source || !!validation"
+                            @click="kind === 'frames' && !archiveEstimate ? estimateSize() : prepare(true)"
+                        >
+                            {{ kind === "frames" && !archiveEstimate ? "Estimate size" : "Download" }}
+                        </button>
                     </template>
                 </div>
             </footer>
@@ -483,5 +561,25 @@ onBeforeUnmount(() => {
 .export-progress progress {
     width: 100%;
     accent-color: #a78bfa;
+}
+
+.archive-size {
+    display: grid;
+    gap: 0.375rem;
+    margin-top: 1rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid #374151;
+    border-radius: 0.5rem;
+    background: #1f2937;
+    color: #cbd5e1;
+    font-size: 0.875rem;
+}
+
+.archive-size strong {
+    color: #ede9fe;
+}
+
+.archive-warning {
+    color: #fcd34d;
 }
 </style>

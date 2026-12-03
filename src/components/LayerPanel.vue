@@ -28,7 +28,7 @@ watch(() => props.layers, () => {
             <input v-model="filter" :disabled="disabled" type="search" placeholder="Filter layers..." aria-label="Filter layers">
         </label>
         <button type="button" :disabled="disabled" @click="layers?.reset()">Show all</button>
-        <div class="min-h-0 flex-1 overflow-y-auto sidebar-scroll">
+        <div class="layer-list min-h-0 flex-1 overflow-y-auto sidebar-scroll">
             <p v-if="!items.length">No layers found.</p>
             <label v-for="item in items" :key="item.id" :class="{ selected: layers?.state.selected === item.id }">
                 <input type="checkbox" :disabled="disabled" :checked="!layers?.state.hidden.includes(item.id)" @change="layers?.setVisible(item.id, ($event.target as HTMLInputElement).checked)">
@@ -77,8 +77,28 @@ watch(() => props.layers, () => {
         flex: none;
     }
 
-    .layer-panel > div {
-        max-height: 10rem;
+    .layer-panel .layer-list {
+        max-height: min(16rem, 35dvh);
+        overscroll-behavior: contain;
+        touch-action: pan-y;
+    }
+
+    .layer-panel > div > label,
+    .layer-panel input[type="search"],
+    .layer-panel > button {
+        min-height: 2.75rem;
+    }
+
+    .layer-panel > div > label {
+        gap: 0.75rem;
+        padding: 0.5rem;
+    }
+
+    .layer-panel input[type="checkbox"] {
+        flex-shrink: 0;
+        width: 1.125rem;
+        height: 1.125rem;
+        accent-color: #a78bfa;
     }
 }
 </style>

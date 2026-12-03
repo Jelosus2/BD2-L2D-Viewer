@@ -14,6 +14,10 @@ export interface AnimationExportOptions {
     voiceLineId?: string;
 }
 
+export function animationFrameCount(options: Pick<AnimationExportOptions, "duration" | "fps">): number {
+    return Math.max(1, Math.ceil(options.duration * options.fps - 1e-9));
+}
+
 export function validateAnimationExport(options: AnimationExportOptions, width: number, height: number) {
     if (!["animation", "frames"].includes(options.kind) || !["mp4", "webm"].includes(options.format))
         throw new Error("Choose a supported export type and format.");
@@ -46,7 +50,7 @@ export async function exportAnimation(
     validateAnimationExport(options, source.canvas.width, source.canvas.height);
     signal.throwIfAborted();
 
-    const count = Math.max(1, Math.ceil(options.duration * options.fps - 1e-9));
+    const count = animationFrameCount(options);
     const duration = count / options.fps;
     const yieldControl = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 

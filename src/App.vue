@@ -663,12 +663,22 @@ onBeforeUnmount(() => {
                     <aside v-show="!controlsHidden" v-if="layers?.state.picking && ready" class="layer-hint" aria-label="Layer selection">
                         <div class="layer-selected" aria-live="polite">
                             <LayerSelectIcon :active="true" />
-                            <strong>{{ selectedLayer || "Click a layer to select" }}</strong>
+                            <strong :title="selectedLayer">{{ selectedLayer || "Select a layer" }}</strong>
                         </div>
-                        <div class="layer-shortcuts">
-                            <span><kbd>H</kbd> Hide</span>
-                            <span><kbd>U</kbd> Undo</span>
-                            <span><kbd>Esc</kbd> {{ fullscreen ? "Exit fullscreen" : "Reset" }}</span>
+                        <div class="layer-actions" role="group" aria-label="Layer actions">
+                            <button type="button" :disabled="!layers.state.selected" aria-label="Hide selected layer" title="Hide selected layer (H)" @click="layers.setVisible(layers.state.selected, false)">
+                                <InspectAnimationIcon :active="false" aria-hidden="true" />
+                            </button>
+                            <button type="button" :disabled="!layers.state.hidden.length" aria-label="Undo layer change" title="Undo (U)" @click="layers.undo()">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="m9 5-5 5 5 5M4 10h9a7 7 0 0 1 7 7v2" />
+                                </svg>
+                            </button>
+                            <button type="button" :disabled="!layers.state.hidden.length && !layers.state.selected" aria-label="Reset layers" :title="fullscreen ? 'Reset layers' : 'Reset layers (Esc)'" @click="layers.reset()">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M3 11a9 9 0 1 1 2.64 6.36M3 11V5m0 6h6" />
+                                </svg>
+                            </button>
                         </div>
                     </aside>
 
@@ -1230,20 +1240,21 @@ select:focus-visible {
     right: 0.75rem;
     z-index: 10;
     display: flex;
-    flex-direction: column;
-    gap: 0.625rem;
-    width: min(20rem, calc(100% - 1.5rem));
-    padding: 0.75rem 0.875rem;
+    align-items: center;
+    gap: 0.5rem;
+    width: min(22rem, calc(100% - 1.5rem));
+    padding: 0.25rem;
     border: 1px solid rgb(148 163 184 / 25%);
     border-radius: 0.625rem;
     background: rgb(15 23 42 / 88%);
     box-shadow: 0 6px 20px rgb(0 0 0 / 20%);
     backdrop-filter: blur(8px);
-    pointer-events: none;
+    pointer-events: auto;
 }
 
 .layer-selected {
     display: flex;
+    flex: 1;
     align-items: center;
     gap: 0.5rem;
     min-width: 0;
@@ -1259,40 +1270,10 @@ select:focus-visible {
 
 .layer-selected strong {
     overflow: hidden;
-    font-size: 0.875rem;
+    font-size: 0.75rem;
     font-weight: 500;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.layer-shortcuts {
-    display: flex;
-    align-items: center;
-    gap: 0.875rem;
-    color: #cbd5e1;
-    font-size: 0.75rem;
-}
-
-.layer-shortcuts span {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    white-space: nowrap;
-}
-
-.layer-shortcuts kbd {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.375rem;
-    height: 1.375rem;
-    padding: 0 0.25rem;
-    border: 1px solid rgb(148 163 184 / 30%);
-    border-radius: 0.25rem;
-    background: rgb(51 65 85 / 75%);
-    color: #f1f5f9;
-    font-family: inherit;
-    font-size: 0.6875rem;
 }
 
 .canvas-tools {
@@ -1384,6 +1365,41 @@ select:focus-visible {
     outline-offset: -3px;
 }
 
+.layer-actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 0.125rem;
+    padding-left: 0.375rem;
+    border-left: 1px solid rgb(148 163 184 / 20%);
+}
+
+.layer-actions button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border-radius: 0.375rem;
+    background: transparent;
+    color: #f8fafc;
+    touch-action: manipulation;
+}
+
+.layer-actions button:not(:disabled):hover {
+    background: rgb(139 92 246 / 20%);
+}
+
+.layer-actions :deep(svg) {
+    width: 1.125rem;
+    height: 1.125rem;
+}
+
+.layer-actions button:focus-visible {
+    outline: 2px solid #c4b5fd;
+    outline-offset: -2px;
+}
+
 @media (max-width: 1151px) {
     .navbar-brand {
         gap: 0.5rem;
@@ -1444,6 +1460,20 @@ select:focus-visible {
     .nav-actions :deep(svg) {
         width: 1.25rem;
         height: 1.25rem;
+    }
+
+    .layer-hint {
+        top: 4.5rem;
+    }
+
+    .layer-actions button {
+        width: 2.75rem;
+        height: 2.75rem;
+    }
+
+    .canvas-tools button {
+        width: 2.75rem;
+        height: 2.75rem;
     }
 }
 </style>

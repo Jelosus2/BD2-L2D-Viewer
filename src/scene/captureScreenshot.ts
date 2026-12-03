@@ -6,6 +6,7 @@ export interface ScreenshotOptions {
     transparent: boolean;
     background: string;
     currentCamera: boolean;
+    preview?: boolean;
 }
 
 export function validateScreenshotSize(width: number, height: number) {
@@ -30,14 +31,17 @@ export async function captureScreenshot(
 
     const gl = renderer.gl;
     const limit = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+    const resolution = options.preview
+        ? Math.min(1, Math.max(960 / Math.max(options.width, options.height), 1 / Math.min(options.width, options.height)))
+        : 1;
 
-    if (options.width > limit || options.height > limit)
+    if (Math.round(options.width * resolution) > limit || Math.round(options.height * resolution) > limit)
         throw new Error(`This device supports screenshots up to ${limit} pixels per side.`);
 
     const target = RenderTexture.create({
         width: options.width,
         height: options.height,
-        resolution: 1,
+        resolution,
         multisample: MSAA_QUALITY.LOW
     });
     let canvas: HTMLCanvasElement;
@@ -73,6 +77,14 @@ export async function captureScreenshot(
     }
 
     return new Promise((resolve, reject) => {
-        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not encode the screenshot.")), "image/png");
+        canvas.toBlob((blob) => {
+            canvas.width = 0;
+            canvas.height = 0;
+
+            if (blob)
+                resolve(blob);
+            else
+                reject(new Error("Could not encode the screenshot."));
+        }, "image/png");
     });
 }
