@@ -1,6 +1,7 @@
 import type { MediaFile } from "@/types/media";
 
 import { findLocalAsset } from "./localAssets";
+import { hashSha256 } from "@/utils/hashSha256";
 
 type AssetRequest = Pick<MediaFile, "url"> & Partial<Pick<MediaFile, "sha256" | "bytes">>;
 
@@ -50,13 +51,9 @@ export async function readAsset(file: AssetRequest, signal: AbortSignal, cache: 
 
     if (file.sha256 !== undefined)
     {
-        if (!globalThis.crypto?.subtle)
-            throw new Error("Asset verification requires HTTPS or localhost.");
-
-        const digest = await crypto.subtle.digest("SHA-256", bytes);
+        const actual = await hashSha256(bytes);
         signal.throwIfAborted();
 
-        const actual = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("");
         if (actual !== file.sha256.toLowerCase())
             throw new Error(`SHA-256 mismatch: ${file.url}`);
     }

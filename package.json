@@ -19,6 +19,7 @@
     "@esotericsoftware/spine-player": "4.1.56",
     "@esotericsoftware/spine-player-4.2": "npm:@esotericsoftware/spine-player@4.2.120",
     "@mediabunny/aac-encoder": "1.66.5",
+    "@noble/hashes": "2.4.0",
     "@tailwindcss/vite": "^4.1.10",
     "@zip.js/zip.js": "2.25.1",
     "jszip": "^3.10.1",

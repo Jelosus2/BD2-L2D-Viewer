@@ -38,6 +38,8 @@ import { loadContentRelease, type ContentBadge } from "@/data/loadContentRelease
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, nextTick, defineAsyncComponent } from "vue";
 
 const ChangelogModal = defineAsyncComponent(() => import("@/components/ChangelogModal.vue"));
+const siteHomeUrl = import.meta.env.BASE_URL;
+const siteIconUrl = `${siteHomeUrl}favicon.ico`;
 
 const host = ref<HTMLDivElement | null>(null);
 const items = ref<StandingPreviewEntry[]>([]);
@@ -193,6 +195,21 @@ function selectModel(id: string) {
     }
 
     mobileOpen.value = false;
+}
+
+function showLoenCelebrityBunny() {
+    const id = "003203";
+    if (!items.value.some(item => item.id === id && item.kind === "character"))
+        return;
+
+    selectModel(id);
+    selectMode("character");
+
+    viewerStore.animation = "";
+    viewerStore.playing = true;
+    search.value = "";
+
+    resetFilters();
 }
 
 function importModel(model: ImportedSpine, match?: SpineMatch) {
@@ -500,8 +517,19 @@ onBeforeUnmount(() => {
 
 <template>
     <main class="viewer grid h-dvh grid-rows-[auto_minmax(0,1fr)] bg-gray-900 font-sans text-white">
-        <header class="navbar flex items-center justify-between gap-4 bg-black p-4 max-lg:gap-2 max-lg:p-2">
-            <h1 class="text-3xl font-bold max-lg:text-lg">Brown Dust 2 L2D Viewer</h1>
+        <header class="navbar flex items-center justify-between gap-4 p-4 max-lg:gap-2 max-lg:p-2">
+            <div class="navbar-brand">
+                <button class="brand-logo" type="button" :disabled="!items.length" aria-label="Load Loen: Celebrity Bunny" @click="showLoenCelebrityBunny">
+                    <img class="brand-icon" :src="siteIconUrl" alt="" width="36" height="36" aria-hidden="true">
+                </button>
+                <a class="brand-home" :href="siteHomeUrl" title="Reload viewer">
+                    <h1 class="brand-title" aria-label="BD2 L2D Viewer">
+                        <span class="brand-name">BD2</span>
+                        <span class="brand-format">L2D</span>
+                        <span class="brand-viewer">Viewer</span>
+                    </h1>
+                </a>
+            </div>
             <nav class="nav-actions flex items-center gap-3" aria-label="Site navigation">
                 <button class="desktop-action" type="button" aria-label="Import Spine model" title="Import Spine model" @click="importOpen = true"><PlusIcon /></button>
                 <a class="desktop-action" href="https://ko-fi.com/jelosus1" target="_blank" rel="noopener" aria-label="Ko-fi"><KoFiIcon /></a>
@@ -884,6 +912,73 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.navbar {
+    border-bottom: 1px solid #334155;
+}
+
+.navbar-brand {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 0.75rem;
+}
+
+.brand-icon {
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: 2.25rem;
+    object-fit: contain;
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px #ffffff;
+}
+
+.brand-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.3em;
+    margin: 0;
+    font-size: 1.875rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.035em;
+    white-space: nowrap;
+}
+
+.brand-name {
+    color: #c4b5fd;
+}
+
+.brand-format {
+    color: #7dd3fc;
+}
+
+.brand-viewer {
+    color: #f0abfc;
+}
+
+.brand-logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+}
+
+.brand-home {
+    display: block;
+    border-radius: 0.375rem;
+    text-decoration: none;
+}
+
+.brand-logo:focus-visible,
+.brand-home:focus-visible {
+    outline: 2px solid #c4b5fd;
+    outline-offset: 6px;
+}
+
 .nav-actions button,
 .nav-actions a,
 .canvas-tools button {
@@ -1290,6 +1385,19 @@ select:focus-visible {
 }
 
 @media (max-width: 1151px) {
+    .navbar-brand {
+        gap: 0.5rem;
+    }
+
+    .brand-icon {
+        width: 1.75rem;
+        height: 1.75rem;
+    }
+
+    .brand-title {
+        font-size: clamp(1.125rem, 3.8vw, 1.5rem);
+    }
+
     .desktop-action {
         display: none !important;
     }

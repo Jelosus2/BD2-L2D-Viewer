@@ -106,6 +106,9 @@ export async function exportAnimation(
         }
     }
 
+    if (!globalThis.isSecureContext)
+        throw new Error("Video export requires HTTPS or localhost. You can still export PNG frames over HTTP.");
+
     const {
         Output,
         BufferTarget,

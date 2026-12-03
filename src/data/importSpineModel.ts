@@ -5,6 +5,8 @@ import type { MediaFile } from "@/types/media";
 import { registerLocalAsset, releaseLocalAsset } from "./localAssets";
 import { readAsset } from "./readAsset";
 import { parseSpineSkeleton } from "@/spine/parseSpineSkeleton";
+import { createLocalId } from "@/utils/createLocalId";
+import { hashSha256 } from "@/utils/hashSha256";
 import { AnimationState, AnimationStateData, Physics, Skeleton, Texture, TextureAtlas } from "@esotericsoftware/spine-pixi-v7";
 
 export interface SpineMatch {
@@ -42,11 +44,6 @@ class MetadataTexture extends Texture {
     dispose() {}
 }
 
-async function hash(bytes: ArrayBuffer) {
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    return Array.from(digest, value => value.toString(16).padStart(2, "0")).join("");
-}
-
 export async function inspectSpineFiles(files: File[], name: string, signal: AbortSignal): Promise<ImportedSpine> {
     const skeletons = files.filter(file => /\.(skel|json)$/i.test(file.name));
     const atlases = files.filter(file => /\.atlas(?:\.txt)?$/i.test(file.name));
@@ -67,7 +64,7 @@ export async function inspectSpineFiles(files: File[], name: string, signal: Abo
         const pages: Record<string, MediaFile> = {};
         const add = async (file: File) => {
             const bytes = await file.arrayBuffer();
-            const sha256 = await hash(bytes);
+            const sha256 = await hashSha256(bytes);
 
             signal.throwIfAborted();
 
@@ -143,9 +140,9 @@ export async function inspectSpineFiles(files: File[], name: string, signal: Abo
             throw new Error("The model has no visible geometry in its initial pose.");
 
         const scale = 900 / Math.max(bounds.width, bounds.height);
-        const id = `local-${crypto.randomUUID()}`;
+        const id = `local-${createLocalId()}`;
         const label = name.trim() || skeletons[0].name.replace(/\.(skel|json)$/i, "");
-        const key = await hash(new TextEncoder().encode(JSON .stringify([
+        const key = await hashSha256(new TextEncoder().encode(JSON.stringify([
             skeleton.media.sha256,
             atlasFile.sha256,
             Object.entries(pages).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, file]) => [name, file.sha256])
