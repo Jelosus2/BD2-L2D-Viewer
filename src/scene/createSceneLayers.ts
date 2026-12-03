@@ -180,7 +180,7 @@ export function createSceneLayers(app: Application<HTMLCanvasElement>) {
         const start = pointer;
         pointer = undefined;
 
-        if (!start || start.moved || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8)
+        if (!state.picking || !start || start.moved || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8)
             return;
 
         const rect = app.view.getBoundingClientRect();
@@ -258,8 +258,11 @@ export function createSceneLayers(app: Application<HTMLCanvasElement>) {
         setVisible,
         undo,
         reset,
+        cancelGesture: cancelPointer,
         snapshot: () => [...state.hidden],
         setPicking(value: boolean) {
+            cancelPointer();
+
             state.picking = value;
             state.selected = "";
 

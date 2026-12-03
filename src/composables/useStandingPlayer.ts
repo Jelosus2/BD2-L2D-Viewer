@@ -128,6 +128,9 @@ export function useStandingPlayer(
 
                 void voices?.playNext().catch((reason) => fail(reason, current));
                 return true;
+            }, (value) => {
+                if (controller === current && !current.signal.aborted)
+                    zoom.value = value;
             });
 
             if (controller !== current || current.signal.aborted)

@@ -13,6 +13,7 @@ import { sceneGraphKey } from "./sceneGraphKey";
 import { captureScreenshot } from "@/scene/captureScreenshot";
 import { createAnimationSource } from "./createAnimationSource";
 import { createSceneLayers, type SceneLayers } from "./createSceneLayers";
+import { bindCanvasGestures } from "./bindCanvasGestures";
 import { Application, Renderer, Container } from "pixi.js";
 
 export interface CutscenePreviewSnapshot {
@@ -44,7 +45,8 @@ export async function createCutscenePreview(
     signal: AbortSignal,
     onChange: (snapshot: CutscenePreviewSnapshot) => void,
     onError: (error: unknown) => void,
-    language: CutsceneVoiceLanguage = "JP"
+    language: CutsceneVoiceLanguage = "JP",
+    onZoomChange?: (value: number) => void
 ): Promise<CutscenePreview> {
     const controller = new AbortController();
     const mediaPool = createSceneMediaPool();
@@ -312,67 +314,13 @@ export async function createCutscenePreview(
             camera.scale.set(currentCamera ? view.zoom : 1);
 
             if (render)
+            {
                 draw();
-        }
-
-        let pan: { id: number; x: number; y: number; moved: boolean } | undefined;
-
-        function pointerDown(event: PointerEvent) {
-            pan = event.button === 0 && event.isPrimary
-                ? { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
-                : undefined;
-        }
-
-        function pointerMove(event: PointerEvent) {
-            if (!pan || pan.id !== event.pointerId)
-                return;
-
-            if (!(event.buttons & 1))
-            {
-                pan = undefined;
-                return;
+                onZoomChange?.(view.zoom);
             }
-
-            if (!pan.moved && Math.hypot(event.clientX - pan.x, event.clientY - pan.y) <= 8)
-                return;
-
-            pan.moved = true;
-
-            const bounds = application.view.getBoundingClientRect();
-
-            if (bounds.width > 0 && bounds.height > 0)
-            {
-                view.x += (event.clientX - pan.x) * host.clientWidth / bounds.width;
-                view.y += (event.clientY - pan.y) * host.clientHeight / bounds.height;
-            }
-
-            pan.x = event.clientX;
-            pan.y = event.clientY;
-
-            updateCamera();
         }
 
-        function clearPan() {
-            pan = undefined;
-        }
-
-        application.view.style.touchAction = "none";
-        application.view.addEventListener("pointerdown", pointerDown);
-
-        window.addEventListener("pointermove", pointerMove, true);
-        window.addEventListener("pointerup", clearPan);
-        window.addEventListener("pointercancel", clearPan);
-        window.addEventListener("blur", clearPan);
-
-        removeInteraction = () => {
-            application.view.removeEventListener("pointerdown", pointerDown);
-            window.removeEventListener("pointermove", pointerMove, true);
-            window.removeEventListener("pointerup", clearPan);
-            window.removeEventListener("pointercancel", clearPan);
-            window.removeEventListener("blur", clearPan);
-
-            pan = undefined;
-        };
+        removeInteraction = bindCanvasGestures(application.view, view, updateCamera, () => layers?.cancelGesture());
 
         app.view.setAttribute("aria-label", "Cutscene preview");
         app.view.setAttribute("role", "img");

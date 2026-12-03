@@ -156,7 +156,10 @@ export function useCutscenePlayer(
                 }, (reason) => {
                     if (lifetime === owner && request)
                         fail(reason, request);
-                }, language).then((created) => {
+                }, language, (value) => {
+                    if (lifetime === owner && !owner.signal.aborted)
+                        zoom.value = value;
+                }).then((created) => {
                     if (lifetime !== owner || owner.signal.aborted)
                     {
                         created.dispose();

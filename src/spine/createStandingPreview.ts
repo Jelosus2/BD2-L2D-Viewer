@@ -10,6 +10,7 @@ import { createStandingAnimationSource } from "@/scene/createStandingAnimationSo
 import { LayeredSpine } from "./LayeredSpine";
 import { createSceneLayers, type SceneLayers } from "@/scene/createSceneLayers";
 import { parseSpineSkeleton } from "./parseSpineSkeleton";
+import { bindCanvasGestures } from "@/scene/bindCanvasGestures";
 import { ALPHA_MODES, Application, BaseTexture, Container, extensions, type FederatedPointerEvent } from "pixi.js";
 import { DarkTintRenderer, SpineTexture, TextureAtlas } from "@esotericsoftware/spine-pixi-v7";
 
@@ -29,8 +30,13 @@ export interface StandingPlayer {
     createExport(options: ScreenshotOptions, signal: AbortSignal): Promise<AnimationSource>;
 }
 
-export async function createStandingPreview(host: HTMLElement, scene: StandingScene, signal: AbortSignal, onInteract?: () => boolean | void): Promise<StandingPlayer> {
-    const controller = new AbortController();
+export async function createStandingPreview(
+    host: HTMLElement,
+    scene: StandingScene,
+    signal: AbortSignal,
+    onInteract?: () => boolean | void,
+    onZoomChange?: (value: number) => void
+): Promise<StandingPlayer> {    const controller = new AbortController();
     const textures: BaseTexture[] = [];
     let atlas: TextureAtlas | undefined;
     let app: Application<HTMLCanvasElement> | undefined;
@@ -191,7 +197,10 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
             camera.scale.set(currentCamera ? view.zoom : 1);
 
             if (render)
+            {
                 application.render();
+                onZoomChange?.(view.zoom);
+            }
         }
 
         function zoomBy(factor: number) {
@@ -274,46 +283,16 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
 
         setAnimation("");
 
-        let gesture: { id: number; x: number; y: number; moved: boolean } | undefined;
-        let pan: { id: number; x: number; y: number; moved: boolean } | undefined;
-
-        function pointerDown(event: PointerEvent) {
-            pan = event.button === 0 && event.isPrimary
-                ? { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
-                : undefined;
-        }
-
-        function pointerMove(event: PointerEvent) {
-            if (gesture?.id === event.pointerId && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 8)
-                gesture.moved = true;
-
-            if (!pan || pan.id !== event.pointerId || !pan.moved && Math.hypot(event.clientX - pan.x, event.clientY - pan.y) <= 8)
-                return;
-
-            pan.moved = true;
-            const bounds = application.view.getBoundingClientRect();
-
-            if (bounds.width > 0 && bounds.height > 0)
-            {
-                view.x += (event.clientX - pan.x) * host.clientWidth / bounds.width;
-                view.y += (event.clientY - pan.y) * host.clientHeight / bounds.height;
-            }
-
-            pan.x = event.clientX;
-            pan.y = event.clientY;
-
-            updateCamera();
-        }
+        let gesture: { id: number; x: number; y: number } | undefined;
 
         function clearGesture() {
             gesture = undefined;
-            pan = undefined;
         }
 
         spine.eventMode = "static";
         spine.on("pointerdown", (event: FederatedPointerEvent) => {
             gesture = event.button === 0 && event.isPrimary
-                ? { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
+                ? { id: event.pointerId, x: event.clientX, y: event.clientY }
                 : undefined;
         });
 
@@ -323,8 +302,9 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
 
             const current = spine.state.getCurrent(0);
             const motion = data.findAnimation("motion");
+
             if (
-                layers!.state.picking || !playing || !click || click.id !== event.pointerId || click.moved ||
+                layers!.state.picking || !playing || !click || click.id !== event.pointerId ||
                 Math.hypot(event.clientX - click.x, event.clientY - click.y) > 8 ||
                 current?.animation?.name !== "idle" || current.next || !motion ||
                 !data.findAnimation("idle") || onInteract?.() === false
@@ -337,23 +317,21 @@ export async function createStandingPreview(host: HTMLElement, scene: StandingSc
             spine.state.addAnimation(0, "idle", true, motion.duration);
         });
 
-        window.addEventListener("pointermove", pointerMove, true);
+        const removeGestures = bindCanvasGestures(application.view, view, updateCamera, () => {
+            gesture = undefined;
+            layers?.cancelGesture();
+        });
+
         window.addEventListener("pointerup", clearGesture);
         window.addEventListener("pointercancel", clearGesture);
         window.addEventListener("blur", clearGesture);
 
-        application.view.style.touchAction = "none";
-        application.view.addEventListener("pointerdown", pointerDown);
-
         removeInteraction = () => {
-            window.removeEventListener("pointermove", pointerMove, true);
+            removeGestures();
             window.removeEventListener("pointerup", clearGesture);
             window.removeEventListener("pointercancel", clearGesture);
             window.removeEventListener("blur", clearGesture);
-            application.view.removeEventListener("pointerdown", pointerDown);
-
             gesture = undefined;
-            pan = undefined;
         };
 
         function layout(width: number, height: number, currentCamera: boolean) {

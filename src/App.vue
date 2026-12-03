@@ -49,7 +49,7 @@ const category = ref("all");
 const catalogError = ref("");
 const settingsOpen = ref(false);
 const changelogOpen = ref(false);
-const mobileOpen = ref(false);
+const mobilePanel = ref<"controls" | "characters" | null>(null);
 const background = ref("#1f2937");
 const colorInput = ref<HTMLInputElement | null>(null);
 const filtersDialog = ref<HTMLDialogElement | null>(null);
@@ -194,7 +194,7 @@ function selectModel(id: string) {
         }
     }
 
-    mobileOpen.value = false;
+    mobilePanel.value = null;
 }
 
 function showLoenCelebrityBunny() {
@@ -236,7 +236,7 @@ function importModel(model: ImportedSpine, match?: SpineMatch) {
 
     search.value = "";
     resetFilters();
-    mobileOpen.value = false;
+    mobilePanel.value = null;
 }
 
 function useOriginalModel() {
@@ -271,7 +271,7 @@ function selectMode(value: string) {
         viewerStore.mode = "character";
     }
 
-    mobileOpen.value = false;
+    mobilePanel.value = null;
 }
 
 function optionLabel(option: CutscenePreviewEntry) {
@@ -284,7 +284,7 @@ function optionLabel(option: CutscenePreviewEntry) {
 
 function selectUltimate(id: string) {
     viewerStore.ultimateId = id;
-    mobileOpen.value = false;
+    mobilePanel.value = null;
 }
 
 function resetFilters() {
@@ -375,7 +375,7 @@ async function openCapture(kind: "screenshot" | "animation") {
     else
         viewerStore.playing = false;
 
-    mobileOpen.value = false;
+    mobilePanel.value = null;
     await nextTick();
 
     const canvas = host.value?.querySelector("canvas");
@@ -534,18 +534,71 @@ onBeforeUnmount(() => {
                 <button class="desktop-action" type="button" aria-label="Import Spine model" title="Import Spine model" @click="importOpen = true"><PlusIcon /></button>
                 <a class="desktop-action" href="https://ko-fi.com/jelosus1" target="_blank" rel="noopener" aria-label="Ko-fi"><KoFiIcon /></a>
                 <a class="desktop-action" href="https://www.patreon.com/cw/jelosus1" target="_blank" rel="noopener" aria-label="Patreon"><PatreonIcon /></a>
+                <button
+                    class="mobile-toggle"
+                    type="button"
+                    :aria-label="mobilePanel === 'characters' ? 'Close characters' : 'Open characters'"
+                    :aria-expanded="mobilePanel === 'characters'"
+                    aria-controls="character-library"
+                    @click="mobilePanel = mobilePanel === 'characters' ? null : 'characters'"
+                >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+                    </svg>
+                </button>
                 <button type="button" aria-label="Settings" @click="settingsOpen = true"><SettingsIcon /></button>
                 <button class="desktop-action" type="button" aria-label="Changelog" @click="changelogOpen = true"><ChangelogIcon /></button>
                 <a class="desktop-action" href="https://github.com/Jelosus2/BD2-L2D-Viewer" target="_blank" rel="noopener" aria-label="GitHub"><GithubIcon /></a>
-                <button class="mobile-toggle" type="button" :aria-label="mobileOpen ? 'Close controls' : 'Open controls'" :aria-expanded="mobileOpen" @click="mobileOpen = !mobileOpen">
-                    <span v-if="mobileOpen">&times;</span>
+                <button
+                    class="mobile-toggle"
+                    type="button"
+                    :aria-label="mobilePanel === 'controls' ? 'Close controls' : 'Open controls'"
+                    :aria-expanded="mobilePanel === 'controls'"
+                    aria-controls="animation-controls"
+                    @click="mobilePanel = mobilePanel === 'controls' ? null : 'controls'"
+                >
+                    <svg v-if="mobilePanel === 'controls'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+                        <path d="m6 6 12 12M18 6 6 18" />
+                    </svg>
                     <MenuIcon v-else />
                 </button>
             </nav>
         </header>
 
-        <div class="workspace grid min-h-0 grid-cols-[16rem_minmax(0,1fr)_20rem] max-lg:grid-cols-1" :class="{ 'mobile-open': mobileOpen }">
-            <aside class="controls-sidebar flex min-h-0 min-w-0 flex-col gap-3 bg-gray-800 p-2" aria-label="Animation controls">
+        <div
+            class="workspace grid min-h-0 grid-cols-[16rem_minmax(0,1fr)_20rem] max-lg:grid-cols-1"
+            :class="{
+                'mobile-controls': mobilePanel === 'controls',
+                'mobile-characters': mobilePanel === 'characters'
+            }"
+        >
+            <aside id="animation-controls" class="controls-sidebar flex min-h-0 min-w-0 flex-col gap-3 bg-gray-800 p-2" aria-label="Animation controls">
+                <nav class="mobile-links" aria-label="Site links">
+                    <span class="mobile-links-title">Site links</span>
+                    <div class="mobile-links-grid">
+                        <button class="mobile-link import-link" type="button" @click="importOpen = true">
+                            <PlusIcon aria-hidden="true" />
+                            <span>Import Spine</span>
+                        </button>
+                        <a class="mobile-link" href="https://ko-fi.com/jelosus1" target="_blank" rel="noopener" aria-label="Ko-fi">
+                            <KoFiIcon aria-hidden="true" />
+                            <span>Ko-fi</span>
+                        </a>
+                        <a class="mobile-link" href="https://www.patreon.com/cw/jelosus1" target="_blank" rel="noopener" aria-label="Patreon">
+                            <PatreonIcon aria-hidden="true" />
+                            <span>Patreon</span>
+                        </a>
+                        <button class="mobile-link" type="button" @click="changelogOpen = true">
+                            <ChangelogIcon aria-hidden="true" />
+                            <span>Changelog</span>
+                        </button>
+                        <a class="mobile-link" href="https://github.com/Jelosus2/BD2-L2D-Viewer" target="_blank" rel="noopener" aria-label="GitHub">
+                            <GithubIcon aria-hidden="true" />
+                            <span>GitHub</span>
+                        </a>
+                    </div>
+                </nav>
+
                 <div class="tabs flex self-start gap-1 rounded-md bg-gray-700 p-1">
                     <button :class="{ active: sidebarTab === 'controls' }" type="button" @click="sidebarTab = 'controls'">Controls</button>
                     <button :class="{ active: sidebarTab === 'layers' }" type="button" @click="sidebarTab = 'layers'">Layers</button>
@@ -564,7 +617,14 @@ onBeforeUnmount(() => {
 
                     <div class="animation-list overflow-y-auto sidebar-scroll" role="group" aria-label="Animations">
                         <template v-if="isDating">
-                            <button v-for="option in filteredFatedOptions" :key="option.id" type="button" :aria-pressed="viewerStore.fatedId === option.id" @click="viewerStore.fatedId = option.id; mobileOpen = false">{{ option.label }}</button>
+                            <button
+                                v-for="option in filteredFatedOptions"
+                                :key="option.id" type="button"
+                                :aria-pressed="viewerStore.fatedId === option.id"
+                                @click="viewerStore.fatedId = option.id; mobilePanel = null"
+                            >
+                                {{ option.label }}
+                            </button>
                             <p v-if="!filteredFatedOptions.length">No animations found.</p>
                         </template>
                         <template v-else-if="isUltimate">
@@ -610,13 +670,6 @@ onBeforeUnmount(() => {
                     <button type="button" :disabled="!ready" @click="openCapture('screenshot')">Screenshot</button>
                     <button type="button" :disabled="!ready" @click="openCapture('animation')">Export Animation</button>
                 </div>
-
-                <nav class="mobile-links flex-wrap gap-4 p-2 text-sm" aria-label="More links">
-                    <button type="button" @click="importOpen = true">Import Spine</button>
-                    <a href="https://github.com/Jelosus2/BD2-L2D-Viewer" target="_blank" rel="noopener">GitHub</a>
-                    <a href="https://ko-fi.com/jelosus1" target="_blank" rel="noopener">Ko-fi</a>
-                    <button type="button" @click="changelogOpen = true">Changelog</button>
-                </nav>
             </aside>
 
             <section class="stage min-h-0 min-w-0 p-2" :aria-label="selected?.label ?? 'Animation viewer'">
@@ -717,26 +770,37 @@ onBeforeUnmount(() => {
                         @retry="player.reload"
                     />
 
-                    <template v-if="isCinematic && ready">
-                        <input
-                            v-show="!controlsHidden"
-                            v-if="duration !== null"
-                            v-model.number="position"
-                            class="absolute right-3 bottom-2 left-3 z-10 accent-purple-400"
-                            type="range"
-                            min="0"
-                            :max="duration"
-                            step="0.001"
-                            aria-label="Cutscene position"
-                            @pointerdown="scrubbing = true"
-                            @input="scrubbing = true"
-                            @change="seek"
-                            @pointercancel="scrubbing = false"
+                    <div v-if="ready" v-show="!controlsHidden" class="canvas-playback" :class="{ 'has-timeline': isCinematic && duration !== null }">
+                        <button
+                            type="button"
+                            class="canvas-play"
+                            :aria-label="playing ? 'Pause animation' : 'Play animation'"
+                            :title="playing ? 'Pause animation' : 'Play animation'"
+                            @click="toggle"
                         >
-                        <span v-show="!controlsHidden" class="pointer-events-none absolute right-3 bottom-8 z-10 rounded bg-black/60 px-2 text-xs" aria-label="Cutscene time">
-                            {{ cutscene.state.value.time.toFixed(2) }} / {{ duration === null ? "∞" : duration.toFixed(2) }} s
-                        </span>
-                    </template>
+                            <PauseIcon v-if="playing" aria-hidden="true" />
+                            <PlayIcon v-else aria-hidden="true" />
+                        </button>
+                        <div v-if="isCinematic" class="canvas-timeline">
+                            <input
+                                v-if="duration !== null"
+                                v-model.number="position"
+                                class="accent-purple-400"
+                                type="range"
+                                min="0"
+                                :max="duration"
+                                step="0.001"
+                                aria-label="Cutscene position"
+                                @pointerdown="scrubbing = true"
+                                @input="scrubbing = true"
+                                @change="seek"
+                                @pointercancel="scrubbing = false"
+                            >
+                            <span class="canvas-time" aria-label="Cutscene time">
+                                {{ cutscene.state.value.time.toFixed(2) }} / {{ duration === null ? "∞" : duration.toFixed(2) }} s
+                            </span>
+                        </div>
+                    </div>
                     <button
                         v-if="controlsHidden"
                         ref="showControlsButton"
@@ -756,7 +820,7 @@ onBeforeUnmount(() => {
                 <span class="sr-only" role="status">{{ voiceLoading ? "Loading voices" : status }}</span>
             </section>
 
-            <aside class="character-sidebar flex min-h-0 min-w-0 flex-col bg-gray-800" aria-label="Standing models">
+            <aside id="character-library" class="character-sidebar flex min-h-0 min-w-0 flex-col bg-gray-800" aria-label="Standing models">
                 <div class="search-row mb-2 flex gap-2">
                     <input v-model="search" type="search" placeholder="Search..." aria-label="Search models">
                     <button type="button" aria-label="Filter characters" :class="{ filtered: category !== 'all' || ultimateOnly || fatedOnly }" @click="filtersDialog?.showModal()">
@@ -1141,6 +1205,47 @@ select:focus-visible {
     height: 100dvh;
 }
 
+.canvas-playback {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 0.5rem;
+    left: 0.75rem;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.canvas-play {
+    display: none;
+}
+
+.canvas-timeline {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.canvas-timeline input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+
+.canvas-time {
+    position: absolute;
+    right: 0;
+    bottom: 1.5rem;
+    padding: 0 0.5rem;
+    border-radius: 0.25rem;
+    background: rgb(0 0 0 / 60%);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
 .fullscreen-controls {
     position: absolute;
     left: max(0.75rem, env(safe-area-inset-left));
@@ -1400,6 +1505,76 @@ select:focus-visible {
     outline-offset: -2px;
 }
 
+.mobile-links {
+    flex-shrink: 0;
+    padding: 0.5rem;
+    border: 1px solid rgb(148 163 184 / 20%);
+    border-radius: 0.75rem;
+    background: rgb(15 23 42 / 65%);
+}
+
+.mobile-links-title {
+    display: block;
+    margin-bottom: 0.5rem;
+    padding: 0 0.25rem;
+    color: #94a3b8;
+    font-size: 0.625rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    line-height: 0.875rem;
+    text-transform: uppercase;
+}
+
+.mobile-links-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.25rem;
+}
+
+.mobile-link {
+    display: grid;
+    grid-template-rows: 1.25rem auto;
+    align-content: center;
+    justify-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+    min-height: 4.25rem;
+    padding: 0.375rem 0.125rem;
+    border-radius: 0.5rem;
+    background: rgb(51 65 85 / 45%);
+    color: #e2e8f0;
+    text-align: center;
+    text-decoration: none;
+    touch-action: manipulation;
+    transition: background-color 120ms, color 120ms;
+}
+
+.mobile-link :deep(svg) {
+    display: block;
+    align-self: center;
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.mobile-link > span {
+    display: block;
+    align-self: start;
+    width: 100%;
+    min-width: 0;
+    font-size: 0.625rem;
+    line-height: 0.875rem;
+}
+
+.mobile-link.import-link {
+    background: rgb(139 92 246 / 18%);
+    color: #ddd6fe;
+}
+
+.mobile-link:hover {
+    background: rgb(139 92 246 / 28%);
+    color: #ffffff;
+}
+
 @media (max-width: 1151px) {
     .navbar-brand {
         gap: 0.5rem;
@@ -1411,16 +1586,19 @@ select:focus-visible {
     }
 
     .brand-title {
-        font-size: clamp(1.125rem, 3.8vw, 1.5rem);
+        font-size: clamp(1rem, 3.8vw, 1.5rem);
     }
 
     .desktop-action {
         display: none !important;
     }
 
-    .mobile-toggle,
-    .mobile-links {
+    .mobile-toggle {
         display: flex !important;
+    }
+
+    .mobile-links {
+        display: block !important;
     }
 
     .controls-sidebar,
@@ -1428,16 +1606,18 @@ select:focus-visible {
         display: none;
     }
 
-    .mobile-open {
-        grid-template-rows: minmax(0, 45%) minmax(0, 1fr);
+    .workspace {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
     }
 
-    .mobile-open .controls-sidebar,
-    .mobile-open .character-sidebar {
+    .mobile-controls .controls-sidebar,
+    .mobile-characters .character-sidebar {
         display: flex;
     }
 
-    .mobile-open .stage {
+    .mobile-controls .stage,
+    .mobile-characters .stage {
         display: none;
     }
 
@@ -1450,7 +1630,7 @@ select:focus-visible {
     }
 
     .animation-list {
-        max-height: 6rem;
+        max-height: min(45dvh, 24rem);
     }
 
     .pending-control {
@@ -1474,6 +1654,100 @@ select:focus-visible {
     .canvas-tools button {
         width: 2.75rem;
         height: 2.75rem;
+    }
+
+    .canvas-playback {
+        right: auto;
+        bottom: max(0.5rem, env(safe-area-inset-bottom));
+        left: max(0.75rem, env(safe-area-inset-left));
+        max-width: calc(100% - 1.5rem);
+        padding: 0.25rem;
+        border: 1px solid rgb(148 163 184 / 25%);
+        border-radius: 0.875rem;
+        background: rgb(15 23 42 / 88%);
+        box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+        backdrop-filter: blur(8px);
+    }
+
+    .canvas-playback.has-timeline {
+        right: max(0.75rem, env(safe-area-inset-right));
+    }
+
+    .canvas-play {
+        display: flex;
+        flex: 0 0 2.75rem;
+        align-items: center;
+        justify-content: center;
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: 50%;
+        background: #7c3aed;
+        color: #ffffff;
+        touch-action: manipulation;
+    }
+
+    .canvas-play:not(:disabled):hover {
+        background: #8b5cf6;
+    }
+
+    .canvas-play :deep(svg) {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
+
+    .canvas-timeline {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 0.125rem;
+        padding-right: 0.5rem;
+    }
+
+    .canvas-timeline input {
+        height: 1.25rem;
+        touch-action: none;
+    }
+
+    .canvas-time {
+        position: static;
+        order: -1;
+        align-self: flex-end;
+        padding: 0;
+        background: transparent;
+        color: #cbd5e1;
+        font-size: 0.6875rem;
+        line-height: 0.875rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .fullscreen-controls {
+        bottom: max(4.75rem, calc(env(safe-area-inset-bottom) + 4rem));
+    }
+
+    .fullscreen-play {
+        display: none;
+    }
+
+    .nav-actions {
+        flex-shrink: 0;
+        gap: 0.25rem;
+    }
+
+    .nav-actions button,
+    .nav-actions a {
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: 0.5rem;
+        touch-action: manipulation;
+    }
+
+    .mobile-toggle[aria-expanded="true"] {
+        background: rgb(139 92 246 / 20%);
+        color: #ddd6fe;
+    }
+
+    .controls-bottom .button-row {
+        display: none;
     }
 }
 </style>
