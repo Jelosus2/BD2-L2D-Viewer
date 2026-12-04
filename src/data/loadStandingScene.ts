@@ -22,6 +22,7 @@ export interface StandingScene {
     nodes: StandingNode[];
     layoutProfiles: StandingLayoutProfile[];
     component: Extract<SceneComponent, { kind: "spine" }> & { initialAnimation: string };
+    animationMap?: Record<string, string>;
 }
 
 export async function loadStandingScene(catalogUrl: string, signal: AbortSignal): Promise<StandingScene> {
@@ -40,7 +41,7 @@ export async function loadStandingScene(catalogUrl: string, signal: AbortSignal)
 
     const option = object(options[0]);
     const scene = object(JSON.parse(new TextDecoder().decode(await readAsset({
-        url: text(option.sceneUrl), sha256: hash(option.sceneSha256),
+        url: text(option.sceneUrl), sha256: hash(option.sceneSha256)
     }, signal))));
     check(scene.schemaVersion === 1 && scene.revision === revision, "scene schema/revision mismatch");
     check(scene.variant === "standing-prototype" || scene.variant === "standing-source" || scene.variant === "spine-asset", "unsupported scene variant");
@@ -73,7 +74,7 @@ export async function loadStandingScene(catalogUrl: string, signal: AbortSignal)
             id: ids[index],
             active: boolean(node.active),
             opacity: number(node.opacity, 0, 1),
-            layout: rect(node.layout),
+            layout: rect(node.layout)
         };
     });
 
@@ -147,7 +148,7 @@ export async function loadStandingScene(catalogUrl: string, signal: AbortSignal)
             mixes: array(media.mixes).map((value) => {
                 const mix = object(value);
                 return { from: text(mix.from), to: text(mix.to), seconds: number(mix.seconds, 0) };
-            }),
+            })
         },
         component: {
             kind: "spine",
@@ -163,9 +164,9 @@ export async function loadStandingScene(catalogUrl: string, signal: AbortSignal)
             renderScale: number(component.renderScale, Number.MIN_VALUE),
             color: {
                 r: number(color.r, 0, 1), g: number(color.g, 0, 1),
-                b: number(color.b, 0, 1), a: number(color.a, 0, 1),
-            },
-        },
+                b: number(color.b, 0, 1), a: number(color.a, 0, 1)
+            }
+        }
     };
 }
 

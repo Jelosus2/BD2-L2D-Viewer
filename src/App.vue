@@ -36,6 +36,8 @@ import { useCanvasFullscreen } from "@/composables/useCanvasFullscreen";
 import { loadModelReleaseDates } from "@/data/loadModelReleaseDates";
 import { loadContentRelease, type ContentBadge } from "@/data/loadContentRelease";
 import { loadOtherPreviewIndex } from "@/data/loadOtherPreviewIndex";
+import { loadCharacterVersions, characterVersions, isCharacterVersion, type CharacterVersion, type CharacterVersions } from "@/data/loadCharacterVersions";
+import { loadCharacterIcons } from "@/data/loadCharacterIcons";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, nextTick, defineAsyncComponent } from "vue";
 
 const ChangelogModal = defineAsyncComponent(() => import("@/components/ChangelogModal.vue"));
@@ -75,6 +77,8 @@ const contentBadges = ref(new Map<string, ContentBadge>());
 const librarySection = ref<"characters" | "other">("characters");
 const searches = ref({ characters: "", other: "" });
 const otherError = ref("");
+const versionItems = shallowRef(new Map<string, CharacterVersions>());
+const characterIcons = shallowRef(new Map<string, string>());
 
 const nameOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
@@ -87,11 +91,17 @@ const selected = computed(() => items.value.find((item) => item.id === viewerSto
 const importedById = computed(() => new Map(importedModels.value.map(model => [model.entry.id, model])));
 const selectedImport = computed(() => importedById.value.get(viewerStore.selectedId));
 const sourceId = computed(() => selectedImport.value?.preset?.ownerId ?? viewerStore.selectedId);
-const ultimateOptions = computed(() => hasMode(viewerStore.selectedId, "ultimate") ? ultimateById.value.get(sourceId.value) ?? [] : []);
+const versionDefinition = computed(() => versionItems.value.get(sourceId.value));
+const ultimateOptions = computed(() => hasMode(viewerStore.selectedId, "ultimate")
+    ? versionDefinition.value?.ultimate[viewerStore.characterVersion] ?? ultimateById.value.get(sourceId.value) ?? []
+    : []);
+
 const isUltimate = computed(() => viewerStore.mode === "ultimate");
 const isDating = computed(() => viewerStore.mode === "dating");
 const isCinematic = computed(() => viewerStore.mode !== "character");
-const fatedOptions = computed(() => hasMode(viewerStore.selectedId, "dating") ? fatedById.value.get(sourceId.value) ?? [] : []);
+const fatedOptions = computed(() => hasMode(viewerStore.selectedId, "dating")
+    ? versionDefinition.value?.dating[viewerStore.characterVersion] ?? fatedById.value.get(sourceId.value) ?? []
+    : []);
 
 const filteredFatedOptions = computed(() => {
     const terms = animationSearch.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -99,7 +109,22 @@ const filteredFatedOptions = computed(() => {
     return fatedOptions.value.filter((option) => terms.every((term) => option.label.toLowerCase().includes(term)));
 });
 
-const standingEntry = computed(() => isCinematic.value ? undefined : selected.value);
+const standingSelection = computed(() => versionDefinition.value?.standing[viewerStore.characterVersion]);
+const standingEntry = computed(() => {
+    if (isCinematic.value || !selected.value)
+        return undefined;
+
+    const choice = standingSelection.value;
+
+    return choice && Object.keys(choice.animations).length
+        ? { ...selected.value, catalogUrl: choice.catalogUrl, animationMap: choice.animations }
+        : selected.value;
+});
+
+const captureFilename = computed(() => ((selected.value?.label ?? "animation") +
+    (viewerStore.characterVersion === "original" ? "" : `-${viewerStore.characterVersion}`))
+    .replace(/[^a-z0-9_-]+/gi, "-"));
+
 const cinematicEntry = computed(() => isDating.value
     ? fatedOptions.value.find((item) => item.id === viewerStore.fatedId)
     : isUltimate.value ? ultimateOptions.value.find((item) => item.id === viewerStore.ultimateId) : undefined);
@@ -191,6 +216,33 @@ function hasMode(id: string, mode: "character" | "ultimate" | "dating") {
     return mode === "character" || (mode === "ultimate" ? ultimateById.value : fatedById.value).has(id);
 }
 
+function versionEnabled(version: CharacterVersion) {
+    const model = selectedImport.value;
+    const match = model?.preset;
+    const definition = versionDefinition.value;
+
+    if (!model || !match || !definition)
+        return true;
+
+    const options = match.mode === "dating" ? definition.dating[version] : definition.ultimate[version];
+    const choice = match.mode === "character"
+        ? definition.standing[version]
+        : options.find(option => option.id === (isDating.value ? viewerStore.fatedId : viewerStore.ultimateId)) ?? options[0];
+
+    if (!choice)
+        return false;
+    if (!choice.requirements)
+        return true;
+
+    const required = choice.requirements[match.skeletonSha256];
+
+    return required !== undefined &&
+        required.animations.every(name => model.animations.includes(name)) &&
+        required.skins.every(name => model.skins.includes(name)) &&
+        required.bones.every(name => model.bones.includes(name)) &&
+        (match.mode !== "character" || Object.values(definition.standing[version].animations).every(name => model.animations.includes(name)));
+}
+
 function selectModel(id: string) {
     librarySection.value = items.value.find(item => item.id === id)?.kind === "other" ? "other" : "characters";
 
@@ -201,6 +253,7 @@ function selectModel(id: string) {
 
         if (preset)
         {
+            viewerStore.characterVersion = preset.characterVersion ?? "original";
             viewerStore.mode = preset.mode;
 
             if (preset.mode === "ultimate")
@@ -334,7 +387,7 @@ async function initialize() {
         const index = await loadStandingPreviewIndex(current.signal);
         current.signal.throwIfAborted();
 
-        const [options, fated, dates, release, other] = await Promise.all([
+        const [options, fated, dates, release, other, portraits] = await Promise.all([
             loadUltimateOptions(index, current.signal),
             loadFatedGuestOptions(index, current.signal),
             loadModelReleaseDates(index, current.signal).catch(() => null),
@@ -344,14 +397,30 @@ async function initialize() {
                     otherError.value = reason instanceof Error ? reason.message : String(reason);
 
                 return [];
-            })
+            }),
+            loadCharacterIcons(index, current.signal).catch(() => new Map<string, string>())
         ]);
         current.signal.throwIfAborted();
 
+        const versions = await loadCharacterVersions({
+            "standing-previews": index.revision,
+            "cutscene-previews": options.cutsceneRevision,
+            "ultimate-options": options.revision,
+            "fated-guest-options": fated.revision
+        }, index.items.map(item => item.id), current.signal);
+
+        current.signal.throwIfAborted();
+
+        versionItems.value = versions.items;
+        characterIcons.value = portraits;
         releaseDates.value = dates ?? new Map<string, string>();
-        contentBadges.value = release && release.sources["ultimate-options"] === options.revision &&
-            release.sources["cutscene-previews"] === options.cutsceneRevision && release.sources["fated-guest-options"] === fated.revision
-            ? release.badges : new Map<string, ContentBadge>();
+        contentBadges.value = release &&
+            release.sources["character-version-options"] === versions.revision &&
+            release.sources["ultimate-options"] === options.revision &&
+            release.sources["cutscene-previews"] === options.cutsceneRevision &&
+            release.sources["fated-guest-options"] === fated.revision
+                ? release.badges
+                : new Map<string, ContentBadge>();
 
         const params = new URLSearchParams(window.location.search);
         const id = params.get("char") ?? "";
@@ -361,19 +430,25 @@ async function initialize() {
         librarySection.value = requestedEntry?.kind === "other" ? "other" : "characters";
 
         const selectedId = requestedEntry?.id ?? index.items.slice().sort(compareEntries)[0].id;
-        const choices = options.items.get(selectedId) ?? [];
+        const requestedVersion = params.get("version");
+        const characterVersion = requestedEntry && isCharacterVersion(requestedVersion)
+            ? requestedVersion
+            : "original";
+
+        const choices = versions.items.get(selectedId)?.ultimate[characterVersion] ?? options.items.get(selectedId) ?? [];
         const requested = requestedEntry ? params.get("anim") : null;
         const mode = requestedEntry ? params.get("type") : null;
         const full = choices.find((item) => item.variant === "cutscene");
         const loop = choices.find((item) => item.variant === "loop");
         const choice = choices.find((item) => item.id === requested) ?? (requested === "loop" ? loop : full);
         const ultimate = mode === "ultimate" && choice !== undefined;
-        const fatedChoices = fated.items.get(selectedId) ?? [];
+        const fatedChoices = versions.items.get(selectedId)?.dating[characterVersion] ?? fated.items.get(selectedId) ?? [];
         const fatedChoice = fatedChoices.find((item) => item.id === requested || item.animation === requested) ?? fatedChoices[0];
         const dating = mode === "dating" && fatedChoice !== undefined;
 
         viewerStore.$patch({
             selectedId,
+            characterVersion,
             mode: dating ? "dating" : ultimate ? "ultimate" : "character",
             fatedId: dating ? fatedChoice.id : "",
             ultimateId: ultimate ? choice.id : "",
@@ -458,7 +533,12 @@ function zoomWithWheel(event: WheelEvent) {
 }
 
 function compareEntries(a: StandingPreviewEntry, b: StandingPreviewEntry) {
-    const badgePriority = Number(b.kind !== "custom" && contentBadges.value.has(b.id)) - Number(a.kind !== "custom" && contentBadges.value.has(a.id));
+    const priority = (entry: StandingPreviewEntry) => {
+        const badge = entry.kind === "custom" ? undefined : contentBadges.value.get(entry.id);
+        return badge === "new" ? 2 : badge === "updated" ? 1 : 0;
+    };
+
+    const badgePriority = priority(b) - priority(a);
     if (badgePriority)
         return badgePriority;
 
@@ -485,13 +565,28 @@ watch(() => cutscene.state.value.time, (time) => {
         position.value = time;
 });
 
+watch([ultimateOptions, fatedOptions], () => {
+    if (isUltimate.value && !ultimateOptions.value.some(option => option.id === viewerStore.ultimateId))
+        viewerStore.ultimateId = ultimateOptions.value[0]?.id ?? "";
+
+    if (isDating.value && !fatedOptions.value.some(option => option.id === viewerStore.fatedId))
+        viewerStore.fatedId = fatedOptions.value[0]?.id ?? "";
+});
+
 watch(cinematicEntry, () => {
     scrubbing.value = false;
     screenshotOpen.value = false;
     animationExportOpen.value = false;
 }, { flush: "sync" });
 
-watch([() => viewerStore.selectedId, () => viewerStore.animation, () => viewerStore.mode, () => viewerStore.ultimateId, () => viewerStore.fatedId], () => {
+watch([
+    () => viewerStore.selectedId,
+    () => viewerStore.animation,
+    () => viewerStore.mode,
+    () => viewerStore.ultimateId,
+    () => viewerStore.fatedId,
+    () => viewerStore.characterVersion
+], () => {
     if (!selected.value)
         return;
 
@@ -502,7 +597,7 @@ watch([() => viewerStore.selectedId, () => viewerStore.animation, () => viewerSt
 
     if (selected.value.kind === "custom")
     {
-        for (const key of ["char", "type", "anim", "skin"])
+        for (const key of ["char", "type", "anim", "skin", "version"])
             url.searchParams.delete(key);
 
         history.replaceState(history.state, "", url);
@@ -520,6 +615,11 @@ watch([() => viewerStore.selectedId, () => viewerStore.animation, () => viewerSt
         url.searchParams.delete("anim");
 
     url.searchParams.delete("skin");
+
+    if (viewerStore.characterVersion === "original")
+        url.searchParams.delete("version");
+    else
+        url.searchParams.set("version", viewerStore.characterVersion);
 
     history.replaceState(history.state, "", url);
 }, { flush: "post" });
@@ -680,6 +780,27 @@ onBeforeUnmount(() => {
                             </option>
                             <option value="ultimate" :disabled="!ultimateOptions.length">Ultimate</option>
                             <option value="dating" :disabled="!fatedOptions.length">Fated Guest</option>
+                        </select>
+                    </label>
+
+                    <label
+                        v-if="versionDefinition && (selected?.kind === 'character' || selectedImport?.preset)"
+                        class="field flex flex-col gap-2"
+                    >
+                        Animation Version
+                        <select
+                            v-model="viewerStore.characterVersion"
+                            v-memo="[versionDefinition, viewerStore.characterVersion, selectedImport, viewerStore.mode, viewerStore.ultimateId, viewerStore.fatedId]"
+                            aria-label="Animation version"
+                        >
+                            <option
+                                v-for="version in characterVersions"
+                                :key="version.id"
+                                :value="version.id"
+                                :disabled="!versionEnabled(version.id)"
+                            >
+                                {{ version.label }}
+                            </option>
                         </select>
                     </label>
 
@@ -900,7 +1021,7 @@ onBeforeUnmount(() => {
                         <span v-if="item.kind === 'other'" class="other-icon" aria-hidden="true">
                             <LayerSelectIcon :active="true" />
                         </span>
-                        <img v-else :src="icons[sourceIdFor(item.id)] || icons.unknown" class="size-16 shrink-0 rounded-full object-cover" alt="" width="64" height="64" loading="lazy" decoding="async">
+                        <img v-else :src="characterIcons.get(sourceIdFor(item.id)) || icons[sourceIdFor(item.id)] || icons.unknown" class="size-16 shrink-0 rounded-full object-cover" alt="" width="64" height="64" loading="lazy" decoding="async">
                         <span class="min-w-0 text-lg">{{ item.label }}</span>
                         <span v-if="hasMode(item.id, 'dating')" class="ml-auto shrink-0 rounded bg-blue-500 px-2 text-xs font-bold">FG</span>
                         <span v-if="hasMode(item.id, 'ultimate')" class="ml-auto shrink-0 rounded bg-purple-500 px-2 text-xs font-bold">U</span>
@@ -1014,7 +1135,7 @@ onBeforeUnmount(() => {
             :width="screenshotSize.width"
             :height="screenshotSize.height"
             :background="background"
-            :filename="(selected?.label ?? 'screenshot').replace(/[^a-z0-9_-]+/gi, '-')"
+            :filename="captureFilename"
             @close="screenshotOpen = false"
         />
 
@@ -1024,7 +1145,7 @@ onBeforeUnmount(() => {
             :width="screenshotSize.width"
             :height="screenshotSize.height"
             :background="background"
-            :filename="(selected?.label ?? 'animation').replace(/[^a-z0-9_-]+/gi, '-')"
+            :filename="captureFilename"
             :speed="viewerStore.speed"
             @close="animationExportOpen = false"
         />

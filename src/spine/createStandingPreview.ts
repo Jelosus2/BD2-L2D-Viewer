@@ -36,7 +36,8 @@ export async function createStandingPreview(
     signal: AbortSignal,
     onInteract?: () => boolean | void,
     onZoomChange?: (value: number) => void
-): Promise<StandingPlayer> {    const controller = new AbortController();
+): Promise<StandingPlayer> {
+    const controller = new AbortController();
     const textures: BaseTexture[] = [];
     let atlas: TextureAtlas | undefined;
     let app: Application<HTMLCanvasElement> | undefined;
@@ -68,7 +69,7 @@ export async function createStandingPreview(
         app?.destroy(true, {
             children: true,
             texture: false,
-            baseTexture: false,
+            baseTexture: false
         });
         app = undefined;
 
@@ -90,7 +91,7 @@ export async function createStandingPreview(
         const { media, component } = scene;
         const [binary, atlasBytes] = await Promise.all([
             readAsset(media.skeleton, controller.signal),
-            readAsset(media.atlas, controller.signal),
+            readAsset(media.atlas, controller.signal)
         ]);
 
         controller.signal.throwIfAborted();
@@ -133,7 +134,7 @@ export async function createStandingPreview(
                 throw new Error(`Invalid texture dimensions: ${page.name}`);
 
             const texture = new BaseTexture(image, {
-                alphaMode: page.pma ? ALPHA_MODES.PMA : ALPHA_MODES.UNPACK,
+                alphaMode: page.pma ? ALPHA_MODES.PMA : ALPHA_MODES.UNPACK
             });
 
             textures.push(texture);
@@ -149,9 +150,10 @@ export async function createStandingPreview(
         if (data.version !== media.version)
             throw new Error(`Spine version mismatch: ${data.version}`);
 
+        const animationName = (name: string) => scene.animationMap?.[name] ?? name;
         const startupSequence = component.startupSequence ?? [{
             animation: component.initialAnimation,
-            loop: component.initialLoop,
+            loop: component.initialLoop
         }];
 
         for (const entry of startupSequence)
@@ -169,7 +171,7 @@ export async function createStandingPreview(
             backgroundAlpha: 0,
             antialias: true,
             autoDensity: true,
-            resolution: Math.min(window.devicePixelRatio || 1, 2),
+            resolution: Math.min(window.devicePixelRatio || 1, 2)
         });
 
         app = application;
@@ -254,6 +256,8 @@ export async function createStandingPreview(
             if (disposed)
                 return;
 
+            name = animationName(name);
+
             if (name && !data.findAnimation(name))
                 throw new Error(`Animation not found: ${name}`);
 
@@ -301,20 +305,22 @@ export async function createStandingPreview(
             gesture = undefined;
 
             const current = spine.state.getCurrent(0);
-            const motion = data.findAnimation("motion");
+            const idleName = animationName("idle");
+            const motionName = animationName("motion");
+            const motion = data.findAnimation(motionName);
 
             if (
                 layers!.state.picking || !playing || !click || click.id !== event.pointerId ||
                 Math.hypot(event.clientX - click.x, event.clientY - click.y) > 8 ||
-                current?.animation?.name !== "idle" || current.next || !motion ||
-                !data.findAnimation("idle") || onInteract?.() === false
+                current?.animation?.name !== idleName || current.next || !motion ||
+                !data.findAnimation(idleName) || onInteract?.() === false
             )
             {
                 return;
             }
 
-            spine.state.setAnimation(0, "motion", false);
-            spine.state.addAnimation(0, "idle", true, motion.duration);
+            spine.state.setAnimation(0, motionName, false);
+            spine.state.addAnimation(0, idleName, true, motion.duration);
         });
 
         const removeGestures = bindCanvasGestures(application.view, view, updateCamera, () => {
@@ -398,7 +404,7 @@ export async function createStandingPreview(
         onVisibility();
 
         return {
-            animations: data.animations.map((animation) => animation.name),
+            animations: scene.animationMap ? Object.keys(scene.animationMap) : data.animations.map((animation) => animation.name),
             layers,
             get zoom() {
                 return view.zoom;

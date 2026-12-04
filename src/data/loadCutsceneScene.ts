@@ -43,7 +43,7 @@ export async function loadCutsceneScene(catalogUrl: string, signal: AbortSignal,
     check(option.id === variant, "unexpected catalog option");
 
     const raw = JSON.parse(new TextDecoder().decode(await readAsset({
-        url: text(option.sceneUrl), sha256: hash(option.sceneSha256),
+        url: text(option.sceneUrl), sha256: hash(option.sceneSha256)
     }, signal)));
     const scene = parseScene(raw, revision, variant === "loop");
     check(scene.id === `${text(item.id)}:${variant}:prototype`, "catalog/scene identity mismatch");
@@ -604,7 +604,7 @@ function parseScene(value: unknown, revision: string, isLoop: boolean): Cutscene
             offsetSeconds: number(entry.offsetSeconds, 0),
             gain: number(entry.gain, 0, 1),
             clipEndPolicy: {
-                mode: choice(object(entry.clipEndPolicy).mode, ["let-finish", "stop"]),
+                mode: choice(object(entry.clipEndPolicy).mode, ["let-finish", "stop"])
             },
             ...(entry.repeatEverySeconds === undefined ? {} : {
                 repeatEverySeconds: number(entry.repeatEverySeconds, 1 / 120)
@@ -918,6 +918,7 @@ function parseComponent(value: unknown): SceneComponent {
 
     check(entry.kind === "spine" && entry.startupSequence === undefined, "unsupported component/startup sequence");
     check(entry.pmaVertexColors === undefined || entry.pmaVertexColors === true, "unsupported Spine vertex color policy");
+    check(entry.uiAdditive === undefined || entry.uiAdditive === true && entry.pmaVertexColors === true && entry.dissolve === undefined, "unsupported additive Spine material");
 
     return {
         ...common,
@@ -943,7 +944,8 @@ function parseComponent(value: unknown): SceneComponent {
         }),
         ...(entry.timeScale === undefined ? {} : { timeScale: number(entry.timeScale, 0.001, 1000) }),
         ...(entry.pmaVertexColors === true ? { pmaVertexColors: true as const } : {}),
-        ...(entry.dissolve === undefined ? {} : { dissolve: parseDissolve(entry.dissolve) })
+        ...(entry.dissolve === undefined ? {} : { dissolve: parseDissolve(entry.dissolve) }),
+        ...(entry.uiAdditive === true ? { uiAdditive: true as const } : {})
     };
 }
 
@@ -974,7 +976,7 @@ function parseImageSlicing(value: unknown): ImageSlicing {
             left: number(border.left, 0),
             bottom: number(border.bottom, 0),
             right: number(border.right, 0),
-            top: number(border.top, 0),
+            top: number(border.top, 0)
         },
         pixelsPerUnit: number(entry.pixelsPerUnit, Number.MIN_VALUE),
         fillCenter: boolean(entry.fillCenter)
@@ -1022,7 +1024,7 @@ function parseMedia(value: unknown): SpineMedia | ImageMedia | AudioMedia {
         atlas: file(entry.atlas),
         pages: Object.fromEntries(pages.map(([name, value]) => [name, file(value)])),
         ...(entry.multiplyBlend === undefined ? {} : {
-            multiplyBlend: choice(entry.multiplyBlend, ["spine-ui", "normal", "mobile"]),
+            multiplyBlend: choice(entry.multiplyBlend, ["spine-ui", "normal", "mobile"])
         }),
         parseScale: number(entry.parseScale, Number.MIN_VALUE), defaultMixSeconds: number(entry.defaultMixSeconds, 0),
         mixes: array(entry.mixes).map((value) => {
@@ -1041,7 +1043,11 @@ function parseMedia(value: unknown): SpineMedia | ImageMedia | AudioMedia {
 function parseAudioMedia(entry: Record<string, unknown>): AudioMedia {
     const role = choice(entry.role, ["voice", "effect"]);
     const variants = object(entry.variants);
-    const languages = role === "voice" ? ["JP", "KR"] : ["default"];
+    const languages = role === "voice"
+        ? Object.prototype.hasOwnProperty.call(variants, "JP_R18")
+            ? ["JP", "JP_R18", "KR"]
+            : ["JP", "KR"]
+        : ["default"];
 
     check(Object.keys(variants).length === languages.length &&
         languages.every((language) => Object.prototype.hasOwnProperty.call(variants, language)),
@@ -1055,8 +1061,8 @@ function parseAudioMedia(entry: Record<string, unknown>): AudioMedia {
 
             if (variant.state === "unavailable")
             {
-                check(role === "voice" && language === "JP" && variant.reason === "native-language-disabled", "unsupported unavailable audio variant");
-                return [language, { state: "unavailable" as const, reason: "native-language-disabled" }];
+                check(role === "voice" && (variant.reason === "native-language-disabled" || variant.reason === "not-selected-language"), "unsupported unavailable audio variant");
+                return [language, { state: "unavailable" as const, reason: variant.reason }];
             }
 
             check(variant.state === "ready", "prototype requires prepared audio");
@@ -1064,7 +1070,7 @@ function parseAudioMedia(entry: Record<string, unknown>): AudioMedia {
             return [language, {
                 state: "ready" as const,
                 file: file(variant.file),
-                durationSeconds: number(variant.durationSeconds, Number.MIN_VALUE),
+                durationSeconds: number(variant.durationSeconds, Number.MIN_VALUE)
             }];
         }))
     };

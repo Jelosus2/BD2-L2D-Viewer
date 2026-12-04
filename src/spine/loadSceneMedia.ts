@@ -105,7 +105,7 @@ export async function loadSceneMedia(
     async function loadSpine(media: SpineMedia, raw = false): Promise<LoadedMedia> {
         const [binary, atlasBytes] = await Promise.all([
             readAsset(media.skeleton, controller.signal),
-            readAsset(media.atlas, controller.signal),
+            readAsset(media.atlas, controller.signal)
         ]);
 
         controller.signal.throwIfAborted();
@@ -163,7 +163,7 @@ export async function loadSceneMedia(
             kind: "spine",
             data,
             ...(multiplyTextures ? { multiplyTextures } : {}),
-            ...(raw ? { rawTextures: multiplyTextures } : {}),
+            ...(raw ? { rawTextures: multiplyTextures } : {})
         };
     }
 

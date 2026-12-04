@@ -13,11 +13,11 @@ export function resolveRectLayout(layout: Extract<NodeLayout, { kind: "rect" }>,
     return {
         size: {
             x: parentSize.x * spanX + sizeDelta.x,
-            y: parentSize.y * spanY + sizeDelta.y,
+            y: parentSize.y * spanY + sizeDelta.y
         },
         position: {
             x: parentSize.x * (anchorMin.x + spanX * pivot.x - parentPivot.x) + anchoredPosition.x,
-            y: parentSize.y * (anchorMin.y + spanY * pivot.y - parentPivot.y) + anchoredPosition.y,
-        },
+            y: parentSize.y * (anchorMin.y + spanY * pivot.y - parentPivot.y) + anchoredPosition.y
+        }
     };
 }

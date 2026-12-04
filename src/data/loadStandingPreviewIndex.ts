@@ -1,8 +1,9 @@
 import type { MediaFile } from "@/types/media";
+import type { VoiceLanguage } from "@/types/audio";
 
 import { readAsset } from "@/data/readAsset";
 
-export type StandingVoiceLanguage = "JP" | "KR";
+export type StandingVoiceLanguage = VoiceLanguage;
 export interface StandingVoiceLine { line: number; file: MediaFile }
 export interface StandingPreviewEntry {
     id: string;
@@ -11,6 +12,7 @@ export interface StandingPreviewEntry {
     catalogUrl: string;
     voices: Record<StandingVoiceLanguage, StandingVoiceLine[]> | null;
     group?: string;
+    animationMap?: Record<string, string>;
 }
 
 function check(condition: unknown, message: string): asserts condition {
@@ -62,8 +64,8 @@ export async function loadStandingPreviewIndex(signal: AbortSignal): Promise<{
                     const file = object(line.file);
 
                     check(line.line === index + 1 && typeof file.sha256 === "string" && /^[a-f0-9]{64}$/.test(file.sha256) &&
-                        file.url === `assets/audio/standing/${file.sha256}.webm` && typeof file.bytes === "number" &&
-                        Number.isSafeInteger(file.bytes) && file.bytes > 4, "invalid voice file/order");
+                        (file.url === `assets/audio/standing/${file.sha256}.webm` || file.url === `assets/audio/character-versions/${file.sha256}.wav`) &&
+                        typeof file.bytes === "number" && Number.isSafeInteger(file.bytes) && file.bytes > 4, "invalid voice file/order");
 
                     return {
                         line: index + 1,
@@ -76,7 +78,11 @@ export async function loadStandingPreviewIndex(signal: AbortSignal): Promise<{
                 });
             };
 
-            voices = { JP: language("JP"), KR: language("KR") };
+            voices = {
+                JP: language("JP"),
+                JP_R18: source.JP_R18 === undefined ? language("JP") : language("JP_R18"),
+                KR: language("KR")
+            };
         }
 
         check(entry.kind !== "character" || /^\d+$/.test(entry.id) && voices !== null, "invalid character identity/voice lines");

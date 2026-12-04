@@ -35,7 +35,7 @@ export function createPropertySampler(track: PropertyTrack) {
                     coefficients: [
                         finite(key.coefficients[0]),
                         finite(key.coefficients[1]),
-                        finite(key.coefficients[2]),
+                        finite(key.coefficients[2])
                     ]
                 };
             }

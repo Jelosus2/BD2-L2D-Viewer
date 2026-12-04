@@ -70,6 +70,7 @@ export type SceneComponent = {
             timeScale?: number;
             initialMixSeconds?: number;
             dissolve?: CharacterDissolve;
+            uiAdditive?: true;
         }
         | {
             kind: "image";

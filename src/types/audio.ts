@@ -1,5 +1,7 @@
 import type { MediaFile } from "./media";
 
+export type VoiceLanguage = "JP" | "JP_R18" | "KR";
+
 export type AudioVariant =
     | { state: "ready"; file: MediaFile; durationSeconds: number }
     | { state: "unavailable"; reason: string };
@@ -7,7 +9,7 @@ export type AudioVariant =
 export interface AudioMedia {
     kind: "audio";
     role: "voice" | "effect" | "music";
-    variants: Partial<Record<"JP" | "KR" | "default", AudioVariant>>;
+    variants: Partial<Record<VoiceLanguage | "default", AudioVariant>>;
 }
 
 export type AudioEndPolicy =

@@ -74,7 +74,7 @@ export function createCutsceneTimeline(scene: CutsceneScene, graph: CutsceneGrap
 
     const nativeBoundaries = new Set([
         ...data.timeline.spineTracks.flatMap((track) => track.clips.flatMap((clip) => [tick(clip.start) * 1e-12, tick(clip.start + clip.duration) * 1e-12])),
-        ...data.timeline.activationTracks.flatMap((track) => track.ranges.flatMap((range) => [tick(range.start) * 1e-12, tick(range.start + range.duration) * 1e-12])),
+        ...data.timeline.activationTracks.flatMap((track) => track.ranges.flatMap((range) => [tick(range.start) * 1e-12, tick(range.start + range.duration) * 1e-12]))
     ]);
 
     const boundaries = [...new Set([

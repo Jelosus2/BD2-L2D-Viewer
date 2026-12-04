@@ -120,6 +120,8 @@ export function useStandingPlayer(
         try
         {
             const scene = localScene?.value ?? applyImportedStanding(await loadStandingScene(selected.catalogUrl, current.signal), preset?.value);
+            scene.animationMap = selected.animationMap;
+
             current.signal.throwIfAborted();
 
             const created = await createStandingPreview(element, scene, current.signal, () => {
@@ -246,7 +248,7 @@ export function useStandingPlayer(
                         buffers: new Map(lines.map(({ line, buffer }) => [`standing-voice-${line}`, buffer])),
                         voiceLines: lines.map(({ line }) => ({
                             id: `standing-voice-${line}`,
-                            label: `Line ${line} (${language})`
+                            label: `Line ${line} (${language === "JP_R18" ? "JP (R18)" : language})`
                         }))
                     }
                 };

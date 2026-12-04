@@ -25,13 +25,17 @@ export async function createStandingVoices(lines: StandingVoiceLine[], signal: A
 
     function stop() {
         active?.pause();
+
         if (active)
         {
             try
             {
                 active.currentTime = 0;
             }
-            catch { /* Metadata may still be loading. */ }
+            catch
+            {
+                /* Metadata may still be loading. */
+            }
         }
 
         active = undefined;

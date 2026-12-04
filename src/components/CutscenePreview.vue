@@ -232,6 +232,7 @@ onBeforeUnmount(close);
                 @change="open"
             >
                 <option value="JP">Japanese</option>
+                <option value="JP_R18">Japanese (R18)</option>
                 <option value="KR">Korean</option>
             </select>
             <button type="button" @click="reload">Reload</button>
@@ -275,7 +276,8 @@ onBeforeUnmount(close);
     font-family: system-ui, sans-serif;
 }
 
-header, footer {
+header,
+footer {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -287,7 +289,9 @@ h1 {
     font-size: 18px;
 }
 
-button, select, input[type="search"] {
+button,
+select,
+input[type="search"] {
     padding: 6px 12px;
     color: inherit;
     background: #374151;

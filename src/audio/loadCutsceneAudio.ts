@@ -1,8 +1,9 @@
 import type { CutsceneScene } from "@/data/loadCutsceneScene";
+import type { VoiceLanguage } from "@/types/audio";
 
 import { readAsset } from "@/data/readAsset";
 
-export type CutsceneVoiceLanguage = "JP" | "KR";
+export type CutsceneVoiceLanguage = VoiceLanguage;
 
 export interface CutsceneAudioResources {
     buffers: ReadonlyMap<string, AudioBuffer>;
@@ -18,7 +19,7 @@ export async function loadCutsceneAudio(
 ): Promise<CutsceneAudioResources> {
     signal.throwIfAborted();
 
-    if (language !== "JP" && language !== "KR")
+    if (!["JP", "JP_R18", "KR"].includes(language))
         throw new Error("Unsupported cutscene voice language.");
 
     const buffers = new Map<string, AudioBuffer>();
@@ -33,9 +34,8 @@ export async function loadCutsceneAudio(
             if (media.role !== "voice" && media.role !== "effect")
                 throw new Error(`Unsupported cutscene audio role: ${media.role}`);
 
-            const variant = media.variants[media.role === "voice" ? language : "default"];
-
-            if (media.role === "voice" && language === "JP" && variant?.state === "unavailable" && variant.reason === "native-language-disabled")
+            const variant = media.variants[media.role === "voice" ? language : "default"] ?? (media.role === "voice" && language === "JP_R18" ? media.variants.JP : undefined);
+            if (media.role === "voice" && variant?.state === "unavailable" && ["native-language-disabled", "not-selected-language"].includes(variant.reason))
                 continue;
 
             if (variant?.state !== "ready")

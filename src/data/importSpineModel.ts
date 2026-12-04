@@ -16,6 +16,7 @@ export interface SpineMatch {
     optionId: string;
     label: string;
     skeletonSha256: string;
+    characterVersion?: "original" | "onestore" | "r18";
 }
 
 export interface ImportedSpine {
@@ -246,6 +247,7 @@ export async function findSpineMatches(model: ImportedSpine, signal: AbortSignal
         if (
             typeof entry.ownerId !== "string" || typeof entry.optionId !== "string" || typeof entry.label !== "string" ||
             !/^[a-f0-9]{64}$/.test(entry.skeletonSha256) || !["character", "ultimate", "dating"].includes(entry.mode) ||
+            entry.characterVersion !== undefined && !["original", "onestore", "r18"].includes(entry.characterVersion) ||
             ![entry.keys, entry.names, entry.animations, entry.requiredSkins, entry.requiredBones].every(value => Array.isArray(value) && value.every(item => typeof item === "string"))
         )
         {

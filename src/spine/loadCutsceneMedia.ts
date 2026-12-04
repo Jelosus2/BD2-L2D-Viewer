@@ -17,7 +17,7 @@ export async function loadCutsceneMedia(scene: CutsceneScene, signal: AbortSigna
 
     const rawSpineMedia = new Set(scene.nodes.flatMap((node) =>
         node.components
-            .filter((component) => component.kind === "spine" && component.dissolve)
+            .filter((component) => component.kind === "spine" && (component.dissolve || component.uiAdditive))
             .map((component) => component.mediaId)
     ));
 

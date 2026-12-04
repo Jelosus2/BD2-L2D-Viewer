@@ -25,7 +25,7 @@ export function createImageGeometry(component: Extract<SceneComponent, { kind: "
     function validateUv(uv = component.uvRect) {
         const values = [uv.x, uv.y, uv.x + uv.width, uv.y + uv.height];
 
-        if (!values.every(Number.isFinite) || ((slicing || media.wrapMode !== "repeat") && !values.every((value) => value >= 0 && value <= 1)))
+        if (!values.every(Number.isFinite) || (slicing && !values.every((value) => value >= 0 && value <= 1)))
             throw new Error(`Unsupported image UV coordinates: ${component.id}`);
     }
 

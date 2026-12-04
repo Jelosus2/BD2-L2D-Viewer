@@ -84,7 +84,7 @@ export function createSceneBindings(scene: CutsceneScene, graph: CutsceneGraph):
                 "color.r": field(color, "r"),
                 "color.g": field(color, "g"),
                 "color.b": field(color, "b"),
-                "color.a": field(color, "a"),
+                "color.a": field(color, "a")
             };
 
             if (
@@ -199,7 +199,7 @@ export function createSceneBindings(scene: CutsceneScene, graph: CutsceneGraph):
         const policy = track.postPlaybackState;
         const ranges = track.ranges.map((range) => ({
             start: tick(range.start),
-            end: tick(range.start + range.duration),
+            end: tick(range.start + range.duration)
         }));
         let initial: boolean | undefined;
 

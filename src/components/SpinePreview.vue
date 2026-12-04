@@ -219,6 +219,7 @@ onBeforeUnmount(close);
             </select>
             <select v-model="language" aria-label="Voice language" :disabled="!selected?.voices">
                 <option value="JP">Japanese</option>
+                <option value="JP_R18">Japanese (R18)</option>
                 <option value="KR">Korean</option>
             </select>
             <select
@@ -271,7 +272,9 @@ h1 {
     font-size: 18px;
 }
 
-input, select, button {
+input,
+select,
+button {
     padding: 6px 12px;
     color: inherit;
     background: #374151;

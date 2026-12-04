@@ -16,6 +16,7 @@ import { NativeAlphaContainer, NativeImageMesh } from "./NativeImageMesh";
 import { WorldSpriteMesh } from "./WorldSpriteMesh";
 import { createSpatialMatrix, relativeSpatialMatrix } from "@/scene/createSpatialMatrix";
 import { DissolveSlotMesh } from "./DissolveSlotMesh";
+import { UIAdditiveSlotMesh } from "./UIAdditiveSlotMesh";
 import { BLEND_MODES, MASK_TYPES, MaskData, Container, Mesh, MeshMaterial, Matrix, extensions } from "pixi.js";
 import { DarkTintRenderer } from "@esotericsoftware/spine-pixi-v7";
 
@@ -290,7 +291,8 @@ export function createCutsceneGraph(scene: CutsceneScene, resources: SceneMedia)
                     container.rotation = Math.atan2(bone.c, bone.a);
             }
 
-            if (independentScales) {
+            if (independentScales)
+            {
                 container.transform.updateLocalTransform();
 
                 const parentTransform = node.parentId === null
@@ -411,11 +413,13 @@ export function createCutsceneGraph(scene: CutsceneScene, resources: SceneMedia)
 
                     const spine = new SceneSpine(media.data, {
                         autoUpdate: false,
-                        slotMeshFactory: () => dissolve
-                            ? new DissolveSlotMesh(dissolve, media.rawTextures, noise?.kind === "image" ? noise.texture : undefined)
-                            : settings.multiplyBlend === "mobile"
-                                ? new MobileMultiplySlotMesh(media.multiplyTextures)
-                                : new SceneSlotMesh(media.multiplyTextures, settings.multiplyBlend === "normal", component.pmaVertexColors === true)
+                        slotMeshFactory: () => component.uiAdditive
+                            ? new UIAdditiveSlotMesh(media.rawTextures!)
+                            : dissolve
+                                ? new DissolveSlotMesh(dissolve, media.rawTextures, noise?.kind === "image" ? noise.texture : undefined)
+                                : settings.multiplyBlend === "mobile"
+                                    ? new MobileMultiplySlotMesh(media.multiplyTextures)
+                                    : new SceneSlotMesh(media.multiplyTextures, settings.multiplyBlend === "normal", component.pmaVertexColors === true)
                     });
 
                     container.addChild(spine);
