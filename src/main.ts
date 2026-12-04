@@ -1,15 +1,16 @@
-import './assets/main.css'
+import "./assets/main.css";
 
-import { createApp } from 'vue'
-import { createPinia } from 'pinia'
-import { useCharacterStore } from '@/stores/characterStore'
-import { applyUrlParams } from '@/utils/urlSync'
-import App from './App.vue'
+import { createApp, defineAsyncComponent } from "vue";
+import { createPinia } from "pinia";
+import App from "./App.vue";
 
-const pinia = createPinia()
-const store = useCharacterStore(pinia)
-applyUrlParams(store, window.location.search)
+const params = new URLSearchParams(window.location.search);
+const preview = import.meta.env.DEV ? params.get("preview") : null;
 
-const app = createApp(App)
-app.use(pinia)
-app.mount('#app')
+const rootComponent = preview === "spine"
+    ? defineAsyncComponent(() => import("./components/SpinePreview.vue"))
+    : preview === "cutscene"
+        ? defineAsyncComponent(() => import("./components/CutscenePreview.vue"))
+        : App;
+
+createApp(rootComponent).use(createPinia()).mount("#app");

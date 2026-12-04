@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="robots" content="noindex, follow">
+        <meta name="color-scheme" content="dark">
+        <link rel="canonical" href="https://bd2l2dviewer.jelosus1.dev/">
+        <title>BD2 L2D Viewer has moved</title>
+        <style>
+            body {
+                display: grid;
+                min-height: 100dvh;
+                margin: 0;
+                padding: 24px;
+                box-sizing: border-box;
+                place-content: center;
+                background: #111827;
+                color: #e5e7eb;
+                font-family: system-ui, sans-serif;
+                text-align: center;
+            }
+
+            a {
+                color: #c4b5fd;
+            }
+        </style>
+    </head>
+    <body>
+        <h1>BD2 L2D Viewer has moved</h1>
+        <p>Taking you to the new site...</p>
+        <p><a id="destination" href="https://bd2l2dviewer.jelosus1.dev/">Continue to the viewer</a></p>
+        <script>
+            const destination = new URL("https://bd2l2dviewer.jelosus1.dev/");
+            destination.search = window.location.search;
+            destination.hash = window.location.hash;
+
+            document.getElementById("destination").href = destination.href;
+            window.location.replace(destination.href);
+        </script>
+    </body>
+</html>

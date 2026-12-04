@@ -28,3 +28,22 @@ coverage
 *.sw?
 
 *.tsbuildinfo
+
+# Generated rewrite data and media
+/public/data/
+/public/assets/spine/
+/public/assets/backgrounds/
+/public/assets/audio/
+/public/assets/scenes/
+/public/assets/fated-guests/
+/public/assets/ui/
+/public/assets/portraits/
+
+# Asset preparation workspace
+/.scene-updates/
+
+# Local legacy archives
+/src/assets/spines/
+/src/assets/audios/
+/src/assets/char_icons/
+/src/utils/character_list.ts
