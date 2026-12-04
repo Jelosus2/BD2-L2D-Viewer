@@ -4,7 +4,7 @@ import type { ScreenshotOptions } from "@/scene/captureScreenshot";
 import type { ImportedSpine, SpineMatch } from "@/data/importSpineModel";
 import type { ImportedSpinePreset } from "@/data/applyImportedSpine";
 
-import icons from "@/utils/charIcons";
+import unknownCharacterIcon from "@/assets/unknown-character.png";
 import SettingsModal from "@/components/SettingsModal.vue";
 import ModelLoading from "@/components/ModelLoading.vue";
 import ScreenshotModal from "@/components/ScreenshotModal.vue";
@@ -1021,7 +1021,7 @@ onBeforeUnmount(() => {
                         <span v-if="item.kind === 'other'" class="other-icon" aria-hidden="true">
                             <LayerSelectIcon :active="true" />
                         </span>
-                        <img v-else :src="characterIcons.get(sourceIdFor(item.id)) || icons[sourceIdFor(item.id)] || icons.unknown" class="size-16 shrink-0 rounded-full object-cover" alt="" width="64" height="64" loading="lazy" decoding="async">
+                        <img v-else :src="characterIcons.get(sourceIdFor(item.id)) || unknownCharacterIcon" class="size-16 shrink-0 rounded-full object-cover" alt="" width="64" height="64" loading="lazy" decoding="async">
                         <span class="min-w-0 text-lg">{{ item.label }}</span>
                         <span v-if="hasMode(item.id, 'dating')" class="ml-auto shrink-0 rounded bg-blue-500 px-2 text-xs font-bold">FG</span>
                         <span v-if="hasMode(item.id, 'ultimate')" class="ml-auto shrink-0 rounded bg-purple-500 px-2 text-xs font-bold">U</span>

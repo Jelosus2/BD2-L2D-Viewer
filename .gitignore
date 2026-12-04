@@ -41,3 +41,9 @@ coverage
 
 # Asset preparation workspace
 /.scene-updates/
+
+# Local legacy archives
+/src/assets/spines/
+/src/assets/audios/
+/src/assets/char_icons/
+/src/utils/character_list.ts
