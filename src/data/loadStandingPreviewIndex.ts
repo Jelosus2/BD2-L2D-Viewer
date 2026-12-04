@@ -7,9 +7,10 @@ export interface StandingVoiceLine { line: number; file: MediaFile }
 export interface StandingPreviewEntry {
     id: string;
     label: string;
-    kind: "character" | "npc" | "custom";
+    kind: "character" | "npc" | "custom" | "other";
     catalogUrl: string;
     voices: Record<StandingVoiceLanguage, StandingVoiceLine[]> | null;
+    group?: string;
 }
 
 function check(condition: unknown, message: string): asserts condition {

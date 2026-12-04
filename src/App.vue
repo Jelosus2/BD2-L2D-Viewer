@@ -35,6 +35,7 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import { useCanvasFullscreen } from "@/composables/useCanvasFullscreen";
 import { loadModelReleaseDates } from "@/data/loadModelReleaseDates";
 import { loadContentRelease, type ContentBadge } from "@/data/loadContentRelease";
+import { loadOtherPreviewIndex } from "@/data/loadOtherPreviewIndex";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, nextTick, defineAsyncComponent } from "vue";
 
 const ChangelogModal = defineAsyncComponent(() => import("@/components/ChangelogModal.vue"));
@@ -44,7 +45,6 @@ const siteIconUrl = `${siteHomeUrl}favicon.ico`;
 const host = ref<HTMLDivElement | null>(null);
 const items = ref<StandingPreviewEntry[]>([]);
 const aliases = ref<Record<string, string>>({});
-const search = ref("");
 const category = ref("all");
 const catalogError = ref("");
 const settingsOpen = ref(false);
@@ -69,9 +69,12 @@ const controlsHidden = ref(false);
 const showControlsButton = ref<HTMLButtonElement | null>(null);
 const importOpen = ref(false);
 const importedModels = shallowRef<ImportedSpine[]>([]);
-const sortOrder = ref("name-asc");
+const sortOrders = ref({ characters: "name-asc", other: "name-asc" });
 const releaseDates = ref(new Map<string, string>());
 const contentBadges = ref(new Map<string, ContentBadge>());
+const librarySection = ref<"characters" | "other">("characters");
+const searches = ref({ characters: "", other: "" });
+const otherError = ref("");
 
 const nameOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
@@ -129,17 +132,19 @@ const filtered = computed(() => {
     const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
 
     return items.value.filter((item) => {
-        if (category.value !== "all" && item.kind !== category.value)
+        if ((item.kind === "other") !== (librarySection.value === "other"))
             return false;
-        if (ultimateOnly.value && !hasMode(item.id, "ultimate"))
+        if (librarySection.value === "characters" && category.value !== "all" && item.kind !== category.value)
             return false;
-        if (fatedOnly.value && !hasMode(item.id, "dating"))
+        if (librarySection.value === "characters" && ultimateOnly.value && !hasMode(item.id, "ultimate"))
+            return false;
+        if (librarySection.value === "characters" && fatedOnly.value && !hasMode(item.id, "dating"))
             return false;
 
         const ownerId = sourceIdFor(item.id);
         const owner = items.value.find(value => value.id === ownerId);
         const oldIds = Object.keys(aliases.value).filter((id) => aliases.value[id] === ownerId);
-        const text = `${item.label} ${item.id} ${ownerId} ${owner?.label ?? ""} ${importedById.value.get(item.id)?.filename ?? ""} ${oldIds.join(" ")}`.toLowerCase();
+        const text = `${item.label} ${item.group ?? ""} ${item.id} ${ownerId} ${owner?.label ?? ""} ${importedById.value.get(item.id)?.filename ?? ""} ${oldIds.join(" ")}`.toLowerCase();
 
         return terms.every((term) => text.includes(term));
     }).sort(compareEntries);
@@ -164,6 +169,15 @@ const fullscreenAnimation = computed({
 });
 
 const zoom = computed(() => isCinematic.value ? cutscene.zoom.value : standing.zoom.value);
+const search = computed({
+    get: () => searches.value[librarySection.value],
+    set: (value: string) => { searches.value[librarySection.value] = value; }
+});
+
+const sortOrder = computed({
+    get: () => sortOrders.value[librarySection.value],
+    set: (value: string) => { sortOrders.value[librarySection.value] = value; }
+});
 
 function sourceIdFor(id: string) {
     return importedById.value.get(id)?.preset?.ownerId ?? id;
@@ -178,6 +192,8 @@ function hasMode(id: string, mode: "character" | "ultimate" | "dating") {
 }
 
 function selectModel(id: string) {
+    librarySection.value = items.value.find(item => item.id === id)?.kind === "other" ? "other" : "characters";
+
     if (viewerStore.selectedId !== id)
     {
         viewerStore.select(id);
@@ -311,17 +327,24 @@ async function initialize() {
     const current = new AbortController();
     request = current;
     catalogError.value = "";
+    otherError.value = "";
 
     try
     {
         const index = await loadStandingPreviewIndex(current.signal);
         current.signal.throwIfAborted();
 
-        const [options, fated, dates, release] = await Promise.all([
+        const [options, fated, dates, release, other] = await Promise.all([
             loadUltimateOptions(index, current.signal),
             loadFatedGuestOptions(index, current.signal),
             loadModelReleaseDates(index, current.signal).catch(() => null),
-            loadContentRelease(index, current.signal).catch(() => null)
+            loadContentRelease(index, current.signal).catch(() => null),
+            loadOtherPreviewIndex(current.signal).catch((reason) => {
+                if (!current.signal.aborted)
+                    otherError.value = reason instanceof Error ? reason.message : String(reason);
+
+                return [];
+            })
         ]);
         current.signal.throwIfAborted();
 
@@ -333,7 +356,10 @@ async function initialize() {
         const params = new URLSearchParams(window.location.search);
         const id = params.get("char") ?? "";
         const canonical = index.aliases[id] ?? id;
-        const requestedEntry = index.items.find(item => item.id === canonical);
+        const requestedEntry = [...index.items, ...other].find(item => item.id === canonical);
+
+        librarySection.value = requestedEntry?.kind === "other" ? "other" : "characters";
+
         const selectedId = requestedEntry?.id ?? index.items.slice().sort(compareEntries)[0].id;
         const choices = options.items.get(selectedId) ?? [];
         const requested = requestedEntry ? params.get("anim") : null;
@@ -357,7 +383,7 @@ async function initialize() {
         ultimateById.value = options.items;
         fatedById.value = fated.items;
         aliases.value = index.aliases;
-        items.value = [...items.value.filter(item => item.kind === "custom"), ...index.items];
+        items.value = [...items.value.filter(item => item.kind === "custom"), ...index.items, ...other];
     }
     catch (reason)
     {
@@ -646,7 +672,12 @@ onBeforeUnmount(() => {
                             aria-label="Animation category"
                             @change="selectMode(($event.target as HTMLSelectElement).value)"
                         >
-                            <option value="character" :disabled="!hasMode(viewerStore.selectedId, 'character')">Character</option>
+                            <option
+                                value="character"
+                                :disabled="!hasMode(viewerStore.selectedId, 'character')"
+                            >
+                                {{ selected?.kind === "other" ? "Spine" : "Character" }}
+                            </option>
                             <option value="ultimate" :disabled="!ultimateOptions.length">Ultimate</option>
                             <option value="dating" :disabled="!fatedOptions.length">Fated Guest</option>
                         </select>
@@ -821,15 +852,30 @@ onBeforeUnmount(() => {
             </section>
 
             <aside id="character-library" class="character-sidebar flex min-h-0 min-w-0 flex-col bg-gray-800" aria-label="Standing models">
+                <div class="library-tabs" role="group" aria-label="Asset library">
+                    <button type="button" :aria-pressed="librarySection === 'characters'" @click="librarySection = 'characters'">Characters</button>
+                    <button type="button" :aria-pressed="librarySection === 'other'" @click="librarySection = 'other'">Other</button>
+                </div>
+
                 <div class="search-row mb-2 flex gap-2">
                     <input v-model="search" type="search" placeholder="Search..." aria-label="Search models">
-                    <button type="button" aria-label="Filter characters" :class="{ filtered: category !== 'all' || ultimateOnly || fatedOnly }" @click="filtersDialog?.showModal()">
+                    <button
+                        type="button"
+                        aria-label="Filter characters"
+                        :class="{ filtered: librarySection === 'characters' && (category !== 'all' || ultimateOnly || fatedOnly) }"
+                        @click="filtersDialog?.showModal()"
+                    >
                         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M6 12h12M10 19h4" /></svg>
                     </button>
                 </div>
 
                 <p v-if="catalogError" class="catalog-error p-2" role="alert">
                     {{ catalogError }}
+                    <button type="button" @click="initialize">Retry catalog</button>
+                </p>
+
+                <p v-if="librarySection === 'other' && otherError" class="catalog-error p-2" role="alert">
+                    {{ otherError }}
                     <button type="button" @click="initialize">Retry catalog</button>
                 </p>
 
@@ -851,12 +897,15 @@ onBeforeUnmount(() => {
                         >
                             {{ contentBadges.get(item.id) === "updated" ? "UPDATED" : "NEW" }}
                         </span>
-                        <img :src="icons[sourceIdFor(item.id)] || icons.unknown" class="size-16 shrink-0 rounded-full object-cover" alt="" width="64" height="64" loading="lazy" decoding="async">
+                        <span v-if="item.kind === 'other'" class="other-icon" aria-hidden="true">
+                            <LayerSelectIcon :active="true" />
+                        </span>
+                        <img v-else :src="icons[sourceIdFor(item.id)] || icons.unknown" class="size-16 shrink-0 rounded-full object-cover" alt="" width="64" height="64" loading="lazy" decoding="async">
                         <span class="min-w-0 text-lg">{{ item.label }}</span>
                         <span v-if="hasMode(item.id, 'dating')" class="ml-auto shrink-0 rounded bg-blue-500 px-2 text-xs font-bold">FG</span>
                         <span v-if="hasMode(item.id, 'ultimate')" class="ml-auto shrink-0 rounded bg-purple-500 px-2 text-xs font-bold">U</span>
                     </button>
-                    <p v-if="items.length && !filtered.length">No characters found.</p>
+                    <p v-if="items.length && !filtered.length">No matching entries.</p>
                 </div>
             </aside>
         </div>
@@ -876,19 +925,19 @@ onBeforeUnmount(() => {
                 <select v-model="sortOrder" class="rounded border border-gray-600 px-3 py-2">
                     <option value="name-asc">Name: A–Z</option>
                     <option value="name-desc">Name: Z–A</option>
-                    <option value="release-desc" :disabled="!releaseDates.size">Release date: newest first</option>
-                    <option value="release-asc" :disabled="!releaseDates.size">Release date: oldest first</option>
+                    <option v-if="librarySection === 'characters'" value="release-desc" :disabled="!releaseDates.size">Release date: newest first</option>
+                    <option v-if="librarySection === 'characters'" value="release-asc" :disabled="!releaseDates.size">Release date: oldest first</option>
                 </select>
             </label>
 
-            <p v-if="!releaseDates.size" class="mb-4 text-sm text-gray-400">Release-date sorting is unavailable.</p>
-            <p v-else-if="sortOrder.startsWith('release-')" class="mb-4 text-sm text-gray-400">
+            <p v-if="librarySection === 'characters' && !releaseDates.size" class="mb-4 text-sm text-gray-400">Release-date sorting is unavailable.</p>
+            <p v-else-if="librarySection === 'characters' && sortOrder.startsWith('release-')" class="mb-4 text-sm text-gray-400">
                 Release dates from
                 <a href="https://browndust2.miraheze.org" target="_blank" rel="noopener noreferrer" class="underline">Brown Dust 2 Wiki</a>.
                 Entries without a date appear last.
             </p>
 
-            <div class="space-y-3">
+            <div v-if="librarySection === 'characters'" class="space-y-3">
                 <button
                     type="button"
                     class="flex w-full items-center justify-between gap-3 rounded border px-3 py-3 text-left transition-colors"
@@ -945,7 +994,7 @@ onBeforeUnmount(() => {
                 </button>
             </div>
 
-            <div class="mt-5 flex justify-end">
+            <div v-if="librarySection === 'characters'" class="mt-5 flex justify-end">
                 <button
                     type="button"
                     class="rounded bg-gray-700 px-3 py-2 text-sm transition-colors enabled:hover:bg-gray-600"
@@ -1573,6 +1622,54 @@ select:focus-visible {
 .mobile-link:hover {
     background: rgb(139 92 246 / 28%);
     color: #ffffff;
+}
+
+.library-tabs {
+    display: grid;
+    flex-shrink: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem;
+    margin: 0.5rem;
+    padding: 0.25rem;
+    border: 1px solid #374151;
+    border-radius: 0.625rem;
+    background: #111827;
+}
+
+.library-tabs button {
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.375rem;
+    color: #cbd5e1;
+    font-size: 0.875rem;
+    transition: background-color 120ms, color 120ms;
+}
+
+.library-tabs button[aria-pressed="true"] {
+    background: #374151;
+    color: #ffffff;
+}
+
+.library-tabs button:not([aria-pressed="true"]):hover {
+    background: rgb(148 163 184 / 10%);
+}
+
+.other-icon {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 4rem;
+    height: 4rem;
+    border-radius: 0.75rem;
+    background: rgb(139 92 246 / 15%);
+    color: #c4b5fd;
+}
+
+.other-icon :deep(svg) {
+    width: 1.75rem;
+    height: 1.75rem;
 }
 
 @media (max-width: 1151px) {

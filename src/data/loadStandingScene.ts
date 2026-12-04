@@ -43,7 +43,7 @@ export async function loadStandingScene(catalogUrl: string, signal: AbortSignal)
         url: text(option.sceneUrl), sha256: hash(option.sceneSha256),
     }, signal))));
     check(scene.schemaVersion === 1 && scene.revision === revision, "scene schema/revision mismatch");
-    check(scene.variant === "standing-prototype" || scene.variant === "standing-source", "unsupported scene variant");
+    check(scene.variant === "standing-prototype" || scene.variant === "standing-source" || scene.variant === "spine-asset", "unsupported scene variant");
 
     const timeline = object(scene.timeline);
     check(timeline.durationSeconds === null, "finite timelines are not supported yet");
