@@ -9,7 +9,7 @@ import { createCutsceneTimeline } from "@/scene/createCutsceneTimeline";
 import { loadCutsceneAudio } from "@/audio/loadCutsceneAudio";
 import { createCutsceneAudioPlayback } from "@/audio/createCutsceneAudioPlayback";
 import { createSceneMediaPool } from "./createSceneMediaPool";
-import { sceneGraphKey } from "./sceneGraphKey";
+import { sceneGraphKey, sceneVisualKey } from "./sceneGraphKey";
 import { captureScreenshot } from "@/scene/captureScreenshot";
 import { createAnimationSource } from "./createAnimationSource";
 import { createSceneLayers, type SceneLayers } from "./createSceneLayers";
@@ -47,7 +47,8 @@ export async function createCutscenePreview(
     onChange: (snapshot: CutscenePreviewSnapshot) => void,
     onError: (error: unknown) => void,
     language: CutsceneVoiceLanguage = "JP",
-    onZoomChange?: (value: number) => void
+    onZoomChange?: (value: number) => void,
+    deferScene = false
 ): Promise<CutscenePreview> {
     const controller = new AbortController();
     const mediaPool = createSceneMediaPool();
@@ -443,6 +444,8 @@ export async function createCutscenePreview(
             let nextAudio: typeof audio;
             let reused = false;
 
+            const loading: Promise<void>[] = [];
+
             commandVersion++;
             audio?.pause();
             audioRunning = false;
@@ -454,23 +457,30 @@ export async function createCutscenePreview(
                 controller.signal.throwIfAborted();
                 selection.throwIfAborted();
 
-                nextResources = await loadCutsceneMedia(nextScene, request.signal, mediaPool);
-                request.signal.throwIfAborted();
+                loading.push(loadCutsceneMedia(nextScene, request.signal, mediaPool).then((value) => { nextResources = value; }));
 
-                if (nextScene.timeline.audioCues.length > 0)
-                {
-                    audioContext ??= new AudioContext();
-                    nextAudioResources = await loadCutsceneAudio(nextScene, nextLanguage, audioContext, request.signal, audioCache);
+                loading.push((async () => {
+                    if (nextScene.timeline.audioCues.length === 0)
+                        return;
+
+                    const context = audioContext ??= new AudioContext();
+                    nextAudioResources = await loadCutsceneAudio(nextScene, nextLanguage, context, request.signal, audioCache);
 
                     request.signal.throwIfAborted();
 
                     const cues = nextScene.timeline.audioCues.filter((cue) => nextAudioResources!.buffers.has(cue.mediaId));
                     nextAudio = cues.length > 0
-                        ? createCutsceneAudioPlayback(cues, nextAudioResources.buffers, audioContext)
+                        ? createCutsceneAudioPlayback(cues, nextAudioResources.buffers, context)
                         : undefined;
-                }
+                })());
 
-                if (graph && scene === nextScene && language !== nextLanguage && timeline?.duration === null)
+                await Promise.all(loading);
+                request.signal.throwIfAborted();
+
+                if (!nextResources)
+                    throw new Error("Scene media did not finish loading.");
+
+                if (graph && timeline?.duration === null && sceneVisualKey(scene) === sceneVisualKey(nextScene))
                 {
                     audio?.dispose();
                     audioResources?.dispose();
@@ -481,6 +491,7 @@ export async function createCutscenePreview(
                     audio = nextAudio;
                     nextAudioResources = undefined;
                     nextAudio = undefined;
+                    scene = nextScene;
                     language = nextLanguage;
                     previous = undefined;
                     last = performance.now();
@@ -551,6 +562,9 @@ export async function createCutscenePreview(
             }
             catch (error)
             {
+                request.abort(error);
+                await Promise.allSettled(loading);
+
                 nextAudio?.dispose();
                 nextAudioResources?.dispose();
                 nextTimeline?.dispose();
@@ -578,7 +592,9 @@ export async function createCutscenePreview(
         observer = new ResizeObserver(resize);
         observer.observe(host);
 
-        await setScene(scene, signal, language);
+        if (!deferScene)
+            await setScene(scene, signal, language);
+
         controller.signal.throwIfAborted();
         document.addEventListener("visibilitychange", visibility);
         visibility();
@@ -597,6 +613,9 @@ export async function createCutscenePreview(
             },
             pause() {
                 commandVersion++;
+
+                if (!timeline)
+                    return;
 
                 command(() => {
                     audio?.pause();

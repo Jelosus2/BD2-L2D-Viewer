@@ -10,6 +10,7 @@ import { createCutscenePreview } from "@/scene/createCutscenePreview";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useViewerStore } from "@/stores/viewerStore";
 import { applyImportedCutscene } from "@/data/applyImportedSpine";
+import { applyLoadingPreferences } from "@/scene/applyLoadingPreferences";
 import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
 
 export function useCutscenePlayer(
@@ -90,9 +91,6 @@ export function useCutscenePlayer(
     }
 
     async function load(preserve = false) {
-        if (preserve && status.value === "Ready" && currentScene?.timeline.audioCues.length === 0)
-            return;
-
         const previous = preserve && status.value === "Ready" ? { ...state.value } : undefined;
 
         invalidate();
@@ -144,7 +142,7 @@ export function useCutscenePlayer(
             }
 
             const selectedPreset = preset?.value;
-            scene = applyImportedCutscene(scene, selectedPreset);
+            scene = applyLoadingPreferences(applyImportedCutscene(scene, selectedPreset), settings.loadBackgrounds, settings.loadAudio);
 
             current.signal.throwIfAborted();
 
@@ -159,7 +157,7 @@ export function useCutscenePlayer(
                 }, language, (value) => {
                     if (lifetime === owner && !owner.signal.aborted)
                         zoom.value = value;
-                }).then((created) => {
+                }, true).then((created) => {
                     if (lifetime !== owner || owner.signal.aborted)
                     {
                         created.dispose();
@@ -218,8 +216,14 @@ export function useCutscenePlayer(
         selectionVersion.value++;
     }, { flush: "sync" });
 
-    watch([host, selectionVersion, () => settings.audioLanguage], (value, previous) => {
-        void load(entry.value !== undefined && value[1] === previous?.[1] && value[0] === previous?.[0]);
+    watch([host, selectionVersion, () => settings.audioLanguage, () => settings.loadBackgrounds, () => settings.loadAudio], (value, previous) => {
+        const preserve = entry.value !== undefined && value[1] === previous?.[1] && value[0] === previous?.[0];
+        const languageOnly = preserve && value[3] === previous?.[3] && value[4] === previous?.[4];
+
+        if (languageOnly && status.value === "Ready" && currentScene?.timeline.audioCues.length === 0)
+            return;
+
+        void load(preserve);
     }, { immediate: true, flush: "post" });
 
     watch(() => store.speed, (value) => {

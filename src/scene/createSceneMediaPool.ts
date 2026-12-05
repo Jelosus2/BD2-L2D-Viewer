@@ -6,6 +6,7 @@ import { loadSceneMedia } from "@/spine/loadSceneMedia";
 import { sceneMediaKey } from "./sceneMediaKey";
 
 interface Entry {
+    key: string;
     promise: Promise<SceneMedia>;
     controller: AbortController;
     resources?: SceneMedia;
@@ -74,7 +75,17 @@ export function createSceneMediaPool() {
                 released = true;
 
                 for (const entry of held)
+                {
                     entry.references--;
+
+                    if (entry.references === 0 && !entry.resources)
+                    {
+                        if (entries.get(entry.key) === entry)
+                            entries.delete(entry.key);
+
+                        entry.controller.abort();
+                    }
+                }
 
                 items.clear();
                 textures.clear();
@@ -83,8 +94,7 @@ export function createSceneMediaPool() {
 
             try
             {
-                for (const [id, value] of Object.entries(media))
-                {
+                await Promise.all(Object.entries(media).map(async ([id, value]) => {
                     signal.throwIfAborted();
 
                     const key = sceneMediaKey({ value, raw: raw.has(id) });
@@ -94,6 +104,7 @@ export function createSceneMediaPool() {
                     {
                         const controller = new AbortController();
                         const created: Entry = {
+                            key,
                             controller,
                             references: 0,
                             touched: ++clock,
@@ -103,6 +114,12 @@ export function createSceneMediaPool() {
 
                         created.promise = created.promise
                             .then((resources) => {
+                                if (disposed || controller.signal.aborted)
+                                {
+                                    resources.dispose();
+                                    throw controller.signal.reason;
+                                }
+
                                 created.resources = resources;
                                 created.bytes = [...resources.textures].reduce((sum, texture) => sum + texture.width * texture.height * 4, 0);
 
@@ -128,14 +145,14 @@ export function createSceneMediaPool() {
                     const resources = await pending(entry, signal);
                     signal.throwIfAborted();
 
-                    if (disposed)
+                    if (disposed || released)
                         throw new Error("Scene media pool has been disposed.");
 
                     items.set(id, resources.items.get("asset")!);
 
                     for (const texture of resources.textures)
                         textures.add(texture);
-                }
+                }));
 
                 return { items, textures, dispose: release };
             }

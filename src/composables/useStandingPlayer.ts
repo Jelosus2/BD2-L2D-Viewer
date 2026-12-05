@@ -73,7 +73,7 @@ export function useStandingPlayer(
         const current = controller;
         const lines = entry.value?.voices?.[settings.audioLanguage];
 
-        if (!current || !player || !lines)
+        if (!current || !player || !lines || !settings.loadAudio)
             return;
 
         const request = new AbortController();
@@ -125,7 +125,7 @@ export function useStandingPlayer(
             current.signal.throwIfAborted();
 
             const created = await createStandingPreview(element, scene, current.signal, () => {
-                if (controller !== current || current.signal.aborted || selected.voices && !voices)
+                if (controller !== current || current.signal.aborted || selected.voices && settings.loadAudio && !voices)
                     return false;
 
                 void voices?.playNext().catch((reason) => fail(reason, current));
@@ -173,7 +173,7 @@ export function useStandingPlayer(
         void reload();
     }, { immediate: true, flush: "post" });
 
-    watch(() => settings.audioLanguage, () => { voicesReady = loadVoices(); });
+    watch([() => settings.audioLanguage, () => settings.loadAudio], () => { voicesReady = loadVoices(); });
     watch(() => store.animation, (name) => player?.setAnimation(name));
     watch(() => store.playing, (value) => player?.setPlaying(value));
     watch(() => store.speed, (value) => player?.setSpeed(value));

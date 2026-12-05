@@ -1,7 +1,10 @@
 import type { CutsceneScene } from "@/data/loadCutsceneScene";
 import type { VoiceLanguage } from "@/types/audio";
 
+import { createTaskQueue } from "@/utils/createTaskQueue";
 import { readAsset } from "@/data/readAsset";
+
+const loadAudio = createTaskQueue(2);
 
 export type CutsceneVoiceLanguage = VoiceLanguage;
 
@@ -22,21 +25,26 @@ export async function loadCutsceneAudio(
     if (!["JP", "JP_R18", "KR"].includes(language))
         throw new Error("Unsupported cutscene voice language.");
 
+    const controller = new AbortController();
+    const abort = () => controller.abort(signal.reason);
+
+    signal.addEventListener("abort", abort, { once: true });
+
     const buffers = new Map<string, AudioBuffer>();
+    const pending = new Map<string, Promise<AudioBuffer>>();
 
     try
     {
-        for (const [id, media] of Object.entries(scene.media))
-        {
+        await Promise.all(Object.entries(scene.media).map(async ([id, media]) => {
             if (media.kind !== "audio")
-                continue;
+                return;
 
             if (media.role !== "voice" && media.role !== "effect")
                 throw new Error(`Unsupported cutscene audio role: ${media.role}`);
 
             const variant = media.variants[media.role === "voice" ? language : "default"] ?? (media.role === "voice" && language === "JP_R18" ? media.variants.JP : undefined);
             if (media.role === "voice" && variant?.state === "unavailable" && ["native-language-disabled", "not-selected-language"].includes(variant.reason))
-                continue;
+                return;
 
             if (variant?.state !== "ready")
                 throw new Error(`Cutscene audio is not prepared: ${id}`);
@@ -45,9 +53,23 @@ export async function loadCutsceneAudio(
             let buffer = cache?.get(key);
 
             if (!buffer)
-                buffer = await context.decodeAudioData(await readAsset(variant.file, signal));
+            {
+                let request = pending.get(key);
 
-            signal.throwIfAborted();
+                if (!request)
+                {
+                    request = loadAudio(async () => {
+                        controller.signal.throwIfAborted();
+                        return context.decodeAudioData(await readAsset(variant.file, controller.signal));
+                    });
+
+                    pending.set(key, request);
+                }
+
+                buffer = await request;
+            }
+
+            controller.signal.throwIfAborted();
 
             if (Math.abs(buffer.duration - variant.durationSeconds) > 1 / buffer.sampleRate + 1e-9)
                 throw new Error(`Decoded audio duration mismatch: ${id}`);
@@ -70,9 +92,9 @@ export async function loadCutsceneAudio(
                     bytes -= item.length * item.numberOfChannels * 4;
                 }
             }
-        }
+        }));
 
-        signal.throwIfAborted();
+        controller.signal.throwIfAborted();
 
         return {
             buffers,
@@ -83,7 +105,13 @@ export async function loadCutsceneAudio(
     }
     catch (error)
     {
+        controller.abort(error);
         buffers.clear();
+
         throw error;
+    }
+    finally
+    {
+        signal.removeEventListener("abort", abort);
     }
 }

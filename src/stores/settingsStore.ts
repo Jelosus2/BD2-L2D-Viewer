@@ -7,12 +7,15 @@ export type AudioLanguage = VoiceLanguage;
 type PersistedSettings = {
     audioLanguage: AudioLanguage;
     autoPlayAndLoop: boolean;
+    loadBackgrounds: boolean;
+    loadAudio: boolean;
 };
-
 const SETTINGS_STORAGE_KEY = "bd2-l2d-viewer-settings";
 const DEFAULT_SETTINGS: PersistedSettings = {
     audioLanguage: "JP",
-    autoPlayAndLoop: true
+    autoPlayAndLoop: true,
+    loadBackgrounds: true,
+    loadAudio: true
 };
 
 function persistSettings(settings: PersistedSettings) {
@@ -38,7 +41,9 @@ function loadSettings(): PersistedSettings {
             audioLanguage: parsedSettings.audioLanguage === "KR" || parsedSettings.audioLanguage === "JP_R18"
                 ? parsedSettings.audioLanguage
                 : "JP",
-            autoPlayAndLoop: parsedSettings.autoPlayAndLoop !== false
+            autoPlayAndLoop: parsedSettings.autoPlayAndLoop !== false,
+            loadBackgrounds: parsedSettings.loadBackgrounds !== false,
+            loadAudio: parsedSettings.loadAudio !== false
         };
     }
     catch
@@ -53,18 +58,22 @@ export const useSettingsStore = defineStore("settingsStore", {
         setAudioLanguage(language: AudioLanguage) {
             this.audioLanguage = language;
 
-            persistSettings({
-                audioLanguage: this.audioLanguage,
-                autoPlayAndLoop: this.autoPlayAndLoop
-            });
+            persistSettings(this.$state);
+        },
+        setLoadBackgrounds(value: boolean) {
+            this.loadBackgrounds = value;
+
+            persistSettings(this.$state);
+        },
+        setLoadAudio(value: boolean) {
+            this.loadAudio = value;
+
+            persistSettings(this.$state);
         },
         setAutoPlayAndLoop(value: boolean) {
             this.autoPlayAndLoop = value;
 
-            persistSettings({
-                audioLanguage: this.audioLanguage,
-                autoPlayAndLoop: this.autoPlayAndLoop
-            });
+            persistSettings(this.$state);
         }
     }
 });

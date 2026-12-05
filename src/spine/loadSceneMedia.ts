@@ -3,6 +3,7 @@ import type { SkeletonData } from "@esotericsoftware/spine-pixi-v7";
 
 import { readAsset } from "@/data/readAsset";
 import { parseSpineSkeleton } from "./parseSpineSkeleton";
+import { createTaskQueue } from "@/utils/createTaskQueue";
 import { ALPHA_MODES, MIPMAP_MODES, WRAP_MODES, BaseTexture, Texture } from "pixi.js";
 import { SpineTexture, TextureAtlas } from "@esotericsoftware/spine-pixi-v7";
 
@@ -20,6 +21,8 @@ export interface SceneMedia {
     readonly textures: ReadonlySet<BaseTexture>;
     dispose(): void;
 }
+
+const loadTexture = createTaskQueue(3);
 
 export async function loadSceneMedia(
     media: Readonly<Record<string, ImageMedia | SpineMedia>>,
@@ -58,39 +61,41 @@ export async function loadSceneMedia(
     }
 
     async function decode(file: MediaFile): Promise<HTMLImageElement> {
-        const bytes = await readAsset(file, controller.signal);
-        controller.signal.throwIfAborted();
-
-        const image = new Image();
-        const url = URL.createObjectURL(new Blob([bytes]));
-
-        let rejectAbort: (reason: unknown) => void = () => {};
-        const aborted = new Promise<never>((_, reject) => { rejectAbort = reject; });
-        const onAbort = () => {
-            rejectAbort(controller.signal.reason);
-            image.src = "";
-        };
-
-        controller.signal.addEventListener("abort", onAbort, { once: true });
-
-        try
-        {
-            image.src = url;
+        return loadTexture(async () => {
+            const bytes = await readAsset(file, controller.signal);
             controller.signal.throwIfAborted();
 
-            await Promise.race([image.decode(), aborted]);
-            controller.signal.throwIfAborted();
+            const image = new Image();
+            const url = URL.createObjectURL(new Blob([bytes]));
 
-            if (image.naturalWidth <= 0 || image.naturalHeight <= 0)
-                throw new Error(`Invalid image dimensions: ${file.url}`);
+            let rejectAbort: (reason: unknown) => void = () => {};
+            const aborted = new Promise<never>((_, reject) => { rejectAbort = reject; });
+            const onAbort = () => {
+                rejectAbort(controller.signal.reason);
+                image.src = "";
+            };
 
-            return image;
-        }
-        finally
-        {
-            controller.signal.removeEventListener("abort", onAbort);
-            URL.revokeObjectURL(url);
-        }
+            controller.signal.addEventListener("abort", onAbort, { once: true });
+
+            try
+            {
+                image.src = url;
+                controller.signal.throwIfAborted();
+
+                await Promise.race([image.decode(), aborted]);
+                controller.signal.throwIfAborted();
+
+                if (image.naturalWidth <= 0 || image.naturalHeight <= 0)
+                    throw new Error(`Invalid image dimensions: ${file.url}`);
+
+                return image;
+            }
+            finally
+            {
+                controller.signal.removeEventListener("abort", onAbort);
+                URL.revokeObjectURL(url);
+            }
+        });
     }
 
     function base(image: HTMLImageElement, alphaMode: ALPHA_MODES): BaseTexture {
@@ -121,8 +126,7 @@ export async function loadSceneMedia(
         if (names.size === 0 || names.size !== atlas.pages.length || names.size !== Object.keys(media.pages).length)
             throw new Error("Atlas pages do not match scene media.");
 
-        for (const page of atlas.pages)
-        {
+        await Promise.all(atlas.pages.map(async (page) => {
             if (!Object.prototype.hasOwnProperty.call(media.pages, page.name))
                 throw new Error(`Atlas page not declared: ${page.name}`);
             if (!Number.isSafeInteger(page.width) || page.width <= 0 || !Number.isSafeInteger(page.height) || page.height <= 0)
@@ -147,7 +151,7 @@ export async function loadSceneMedia(
 
                 multiplyTextures.set(spineTexture, raw);
             }
-        }
+        }));
 
         const data = parseSpineSkeleton(binary, atlas, media.format, media.parseScale);
         if (data.version !== media.version || !/^4\.2\.\d+$/.test(data.version))
@@ -173,8 +177,7 @@ export async function loadSceneMedia(
     {
         signal.throwIfAborted();
 
-        for (const [id, entry] of Object.entries(media))
-        {
+        await Promise.all(Object.entries(media).map(async ([id, entry]) => {
             controller.signal.throwIfAborted();
 
             if (entry.kind === "spine")
@@ -201,7 +204,7 @@ export async function loadSceneMedia(
                 images.add(texture);
                 items.set(id, { kind: "image", texture });
             }
-        }
+        }));
 
         controller.signal.throwIfAborted();
         return { items, textures: bases, dispose };

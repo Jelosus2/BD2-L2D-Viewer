@@ -31,3 +31,11 @@ export function sceneGraphKey(scene: CutsceneScene): string | undefined {
         }))
     });
 }
+
+export function sceneVisualKey(scene: CutsceneScene): string {
+    return sceneMediaKey({
+        ...scene,
+        media: Object.fromEntries(Object.entries(scene.media).filter(([, media]) => media.kind !== "audio")),
+        timeline: { ...scene.timeline, audioCues: [] }
+    });
+}

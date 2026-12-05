@@ -633,7 +633,8 @@ watch([
     history.replaceState(history.state, "", url);
 }, { flush: "post" });
 
-watch(() => settingsStore.audioLanguage, () => {
+watch([() => settingsStore.audioLanguage, () => settingsStore.loadBackgrounds, () => settingsStore.loadAudio], () => {
+    screenshotOpen.value = false;
     animationExportOpen.value = false;
 });
 
