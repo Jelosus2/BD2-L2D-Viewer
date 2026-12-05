@@ -30,33 +30,54 @@ export async function readAsset(file: AssetRequest, signal: AbortSignal, cache: 
     if (file.sha256 !== undefined && !/^[a-f\d]{64}$/i.test(file.sha256))
         throw new Error(`Invalid SHA-256: ${file.url}`);
 
-    let bytes: ArrayBuffer;
-
-    if (local)
+    for (let attempt = 0; attempt < 2; attempt++)
     {
-        bytes = await local.arrayBuffer();
-    }
-    else
-    {
-        const response = await fetch(url, { signal, cache });
-        if (!response.ok)
-            throw new Error(`Could not load ${file.url}: HTTP ${response.status}`);
+        signal.throwIfAborted();
+        let bytes: ArrayBuffer;
 
-        bytes = await response.arrayBuffer();
-    }
-    signal.throwIfAborted();
+        if (local)
+        {
+            bytes = await local.arrayBuffer();
+        }
+        else
+        {
+            const response = await fetch(url, {
+                signal,
+                cache: attempt === 0 ? cache : "reload",
+                ...(attempt === 1 ? { headers: { "Cache-Control": "no-cache, no-transform" } } : {})
+            });
 
-    if (file.bytes !== undefined && bytes.byteLength !== file.bytes)
-        throw new Error(`Byte count mismatch: ${file.url}`);
+            if (!response.ok)
+                throw new Error(`Could not load ${file.url}: HTTP ${response.status}`);
 
-    if (file.sha256 !== undefined)
-    {
-        const actual = await hashSha256(bytes);
+            bytes = await response.arrayBuffer();
+        }
+
         signal.throwIfAborted();
 
-        if (actual !== file.sha256.toLowerCase())
-            throw new Error(`SHA-256 mismatch: ${file.url}`);
+        let mismatch = file.bytes !== undefined && bytes.byteLength !== file.bytes
+            ? `Byte count mismatch: expected ${file.bytes}, received ${bytes.byteLength}.`
+            : "";
+
+        if (!mismatch && file.sha256 !== undefined)
+        {
+            const actual = await hashSha256(bytes);
+            signal.throwIfAborted();
+
+            if (actual !== file.sha256.toLowerCase())
+                mismatch = "SHA-256 mismatch.";
+        }
+
+        if (!mismatch)
+            return bytes;
+
+        if (local || attempt === 1)
+        {
+            throw new Error(local
+                ? `${mismatch}\n${file.url}`
+                : `${mismatch}\nThe downloaded file differs from the original. Try clearing this site's cache and/or disabling data saving/image compression in your browser.\n${file.url}`);
+        }
     }
 
-    return bytes;
+    throw new Error(`Could not verify ${file.url}`);
 }

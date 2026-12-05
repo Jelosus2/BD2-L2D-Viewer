@@ -135,6 +135,16 @@ onBeforeUnmount(() => {
     gap: 1rem;
     padding: 1rem;
     background: #111827;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.loading-error > span {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+    text-align: center;
 }
 
 @keyframes server-wait {
