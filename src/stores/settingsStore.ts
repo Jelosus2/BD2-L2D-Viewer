@@ -6,13 +6,13 @@ export type AudioLanguage = VoiceLanguage;
 
 type PersistedSettings = {
     audioLanguage: AudioLanguage;
-    interactionTutorialCompleted: boolean;
+    autoPlayAndLoop: boolean;
 };
 
 const SETTINGS_STORAGE_KEY = "bd2-l2d-viewer-settings";
 const DEFAULT_SETTINGS: PersistedSettings = {
     audioLanguage: "JP",
-    interactionTutorialCompleted: false
+    autoPlayAndLoop: true
 };
 
 function persistSettings(settings: PersistedSettings) {
@@ -38,7 +38,7 @@ function loadSettings(): PersistedSettings {
             audioLanguage: parsedSettings.audioLanguage === "KR" || parsedSettings.audioLanguage === "JP_R18"
                 ? parsedSettings.audioLanguage
                 : "JP",
-            interactionTutorialCompleted: parsedSettings.interactionTutorialCompleted === true
+            autoPlayAndLoop: parsedSettings.autoPlayAndLoop !== false
         };
     }
     catch
@@ -55,15 +55,15 @@ export const useSettingsStore = defineStore("settingsStore", {
 
             persistSettings({
                 audioLanguage: this.audioLanguage,
-                interactionTutorialCompleted: this.interactionTutorialCompleted
+                autoPlayAndLoop: this.autoPlayAndLoop
             });
         },
-        completeInteractionTutorial() {
-            this.interactionTutorialCompleted = true;
+        setAutoPlayAndLoop(value: boolean) {
+            this.autoPlayAndLoop = value;
 
             persistSettings({
                 audioLanguage: this.audioLanguage,
-                interactionTutorialCompleted: this.interactionTutorialCompleted
+                autoPlayAndLoop: this.autoPlayAndLoop
             });
         }
     }

@@ -178,6 +178,7 @@ export function useCutscenePlayer(
             current.signal.throwIfAborted();
 
             created.setSpeed(store.speed);
+            created.setLooping(settings.autoPlayAndLoop);
 
             if (selectedPreset !== appliedPreset)
                 created.resetView();
@@ -193,8 +194,8 @@ export function useCutscenePlayer(
             zoom.value = created.zoom;
             status.value = "Ready";
 
-            if (previous?.playing)
-                await created.play();
+            if (previous ? previous.playing : settings.autoPlayAndLoop)
+                await created.play(true);
         }
         catch (reason)
         {
@@ -223,6 +224,10 @@ export function useCutscenePlayer(
 
     watch(() => store.speed, (value) => {
         void control((current) => current.setSpeed(value));
+    });
+
+    watch(() => settings.autoPlayAndLoop, (value) => {
+        void control((current) => current.setLooping(value));
     });
 
     onBeforeUnmount(close);

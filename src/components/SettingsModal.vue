@@ -65,7 +65,21 @@ onBeforeUnmount(() => {
                 </header>
 
                 <div class="space-y-3 px-5 py-5 pb-7 sm:pb-5">
-                    <fieldset data-tutorial="audio-language">
+                    <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-700 bg-gray-800/60 p-4">
+                        <input
+                            type="checkbox"
+                            class="mt-1 h-4 w-4 shrink-0 accent-indigo-400"
+                            :checked="store.autoPlayAndLoop"
+                            @change="store.setAutoPlayAndLoop(($event.target as HTMLInputElement).checked)"
+                        >
+                        <span>
+                            <span class="block font-medium text-white">Autoplay and repeat</span>
+                            <span class="mt-1 block text-sm text-gray-400">
+                                Automatically play and repeat Ultimate and Fated Guest animations.
+                            </span>
+                        </span>
+                    </label>
+                    <fieldset>
                         <legend class="font-medium text-white">Audio language</legend>
                         <p class="mt-1 text-sm text-gray-400">Choose which voice language plays with character animations.</p>
 

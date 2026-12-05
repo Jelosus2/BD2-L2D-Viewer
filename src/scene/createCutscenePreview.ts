@@ -26,7 +26,7 @@ export interface CutscenePreview {
     readonly snapshot: CutscenePreviewSnapshot;
     readonly layers: SceneLayers;
     readonly zoom: number;
-    play(): Promise<void>;
+    play(automatic?: boolean): Promise<void>;
     pause(): void;
     replay(): Promise<void>;
     seek(timeSeconds: number): void;
@@ -37,6 +37,7 @@ export interface CutscenePreview {
     setScene(scene: CutsceneScene, signal: AbortSignal, language?: CutsceneVoiceLanguage): Promise<void>;
     capture(options: ScreenshotOptions): Promise<Blob>;
     createExport(options: ScreenshotOptions, signal: AbortSignal): Promise<AnimationSource>;
+    setLooping(value: boolean): void;
 }
 
 export async function createCutscenePreview(
@@ -72,6 +73,7 @@ export async function createCutscenePreview(
     let activeLoad: AbortController | undefined;
     let graphKey: string | undefined;
     let layers: SceneLayers | undefined;
+    let looping = false;
 
     function dispose() {
         if (disposed)
@@ -136,10 +138,11 @@ export async function createCutscenePreview(
             return;
         }
 
-        const delta = playing && audio
+        const delta = audioRunning && audio
             ? Math.max(0, audio.time - timeline!.time)
             : Math.max(0, now - last) / 1000 * speed;
 
+        const nextTime = timeline!.time + delta;
         timeline!.advance(delta);
         last = now;
 
@@ -147,8 +150,17 @@ export async function createCutscenePreview(
 
         if (playing && duration !== null && timeline!.time >= duration)
         {
-            playing = false;
-            timeline!.pause();
+            if (looping && duration > 0)
+            {
+                timeline!.seek(nextTime % duration);
+                timeline!.resume();
+                beginAudio();
+            }
+            else
+            {
+                playing = false;
+                timeline!.pause();
+            }
         }
     }
 
@@ -232,7 +244,20 @@ export async function createCutscenePreview(
         last = performance.now();
     }
 
-    async function start(restart: boolean) {
+    function beginAudio() {
+        audio?.pause();
+        audioRunning = audio !== undefined && audioContext?.state === "running";
+
+        if (audioRunning)
+        {
+            audio!.play(timeline!.time, speed);
+
+            if (document.hidden)
+                audio!.pause();
+        }
+    }
+
+    async function start(restart: boolean, automatic = false) {
         if (disposed)
             throw new Error("Cutscene preview has been disposed.");
 
@@ -258,20 +283,46 @@ export async function createCutscenePreview(
             return;
 
         if (context)
-            await context.resume();
+        {
+            const resumed = context.resume();
+
+            if (automatic)
+            {
+                void resumed.then(() => {
+                    if (disposed || version !== commandVersion || !playing || audioRunning || context.state !== "running")
+                        return;
+
+                    try
+                    {
+                        command(() => {
+                            if (!document.hidden)
+                                advance();
+
+                            if (playing && !audioRunning)
+                                beginAudio();
+                        });
+                    }
+                    catch (error)
+                    {
+                        dispose();
+                        onError(error);
+                    }
+                }, () => {});
+            }
+            else
+            {
+                await resumed;
+            }
+        }
 
         if (disposed || version !== commandVersion)
             return;
 
-        if (context && context.state !== "running")
+        if (!automatic && context && context.state !== "running")
             throw new Error("Could not start cutscene audio playback.");
 
         command(() => {
-            audio?.play(timeline!.time, speed);
-            audioRunning = audio !== undefined;
-
-            if (document.hidden)
-                audio?.pause();
+            beginAudio();
 
             timeline!.resume();
             playing = true;
@@ -541,8 +592,8 @@ export async function createCutscenePreview(
             },
             layers,
             setScene,
-            play() {
-                return start(false);
+            play(automatic = false) {
+                return start(false, automatic);
             },
             pause() {
                 commandVersion++;
@@ -577,14 +628,8 @@ export async function createCutscenePreview(
                         playing = false;
                     }
 
-                    if (playing && audio)
-                    {
-                        audio.play(timeline!.time, speed);
-                        audioRunning = true;
-
-                        if (document.hidden)
-                            audio.pause();
-                    }
+                    if (playing)
+                        beginAudio();
                 });
             },
             setSpeed(value) {
@@ -654,6 +699,9 @@ export async function createCutscenePreview(
                     undefined,
                     layers!.snapshot()
                 );
+            },
+            setLooping(value) {
+                command(() => { looping = value; });
             }
         };
     }
