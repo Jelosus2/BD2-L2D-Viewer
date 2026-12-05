@@ -569,6 +569,11 @@ function selectMobileAnimation(id: string) {
     mobileAnimationOpen.value = false;
 }
 
+function prepareAudioTest() {
+    void cutscene.pause();
+    standing.stopVoice();
+}
+
 watch(() => cutscene.state.value.time, (time) => {
     if (!scrubbing.value)
         position.value = time;
@@ -1201,7 +1206,13 @@ onBeforeUnmount(() => {
             @close="animationExportOpen = false"
         />
 
-        <SettingsModal v-if="settingsOpen" @close="settingsOpen = false" />
+        <SettingsModal
+            v-if="settingsOpen"
+            :test-voices="items.find(item => item.id === '067804')?.voices"
+            @test-audio="prepareAudioTest"
+            @close="settingsOpen = false"
+        />
+
         <ChangelogModal v-if="changelogOpen" @close="changelogOpen = false" />
     </main>
 </template>

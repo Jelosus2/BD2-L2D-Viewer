@@ -176,6 +176,7 @@ export function useCutscenePlayer(
             current.signal.throwIfAborted();
 
             created.setSpeed(store.speed);
+            created.setVolume(settings.volume);
             created.setLooping(settings.autoPlayAndLoop);
 
             if (selectedPreset !== appliedPreset)
@@ -233,6 +234,8 @@ export function useCutscenePlayer(
     watch(() => settings.autoPlayAndLoop, (value) => {
         void control((current) => current.setLooping(value));
     });
+
+    watch(() => settings.volume, (value) => player?.setVolume(value));
 
     onBeforeUnmount(close);
 

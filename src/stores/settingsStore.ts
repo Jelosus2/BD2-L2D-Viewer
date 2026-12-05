@@ -9,13 +9,16 @@ type PersistedSettings = {
     autoPlayAndLoop: boolean;
     loadBackgrounds: boolean;
     loadAudio: boolean;
+    volume: number;
 };
+
 const SETTINGS_STORAGE_KEY = "bd2-l2d-viewer-settings";
 const DEFAULT_SETTINGS: PersistedSettings = {
     audioLanguage: "JP",
     autoPlayAndLoop: true,
     loadBackgrounds: true,
-    loadAudio: true
+    loadAudio: true,
+    volume: 1
 };
 
 function persistSettings(settings: PersistedSettings) {
@@ -43,7 +46,10 @@ function loadSettings(): PersistedSettings {
                 : "JP",
             autoPlayAndLoop: parsedSettings.autoPlayAndLoop !== false,
             loadBackgrounds: parsedSettings.loadBackgrounds !== false,
-            loadAudio: parsedSettings.loadAudio !== false
+            loadAudio: parsedSettings.loadAudio !== false,
+            volume: typeof parsedSettings.volume === "number" && Number.isFinite(parsedSettings.volume)
+                ? Math.min(1, Math.max(0, parsedSettings.volume))
+                : 1
         };
     }
     catch
@@ -73,6 +79,13 @@ export const useSettingsStore = defineStore("settingsStore", {
         setAutoPlayAndLoop(value: boolean) {
             this.autoPlayAndLoop = value;
 
+            persistSettings(this.$state);
+        },
+        setVolume(value: number) {
+            if (!Number.isFinite(value))
+                return;
+
+            this.volume = Math.min(1, Math.max(0, value));
             persistSettings(this.$state);
         }
     }

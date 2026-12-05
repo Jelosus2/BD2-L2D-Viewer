@@ -82,7 +82,7 @@ export function useStandingPlayer(
 
         try
         {
-            const created = await createStandingVoices(lines, request.signal);
+            const created = await createStandingVoices(lines, request.signal, settings.volume);
 
             if (controller !== current || voiceController !== request || request.signal.aborted)
             {
@@ -90,6 +90,7 @@ export function useStandingPlayer(
                 return;
             }
 
+            created.setVolume(settings.volume);
             voices = created;
         }
         catch (reason)
@@ -177,6 +178,8 @@ export function useStandingPlayer(
     watch(() => store.animation, (name) => player?.setAnimation(name));
     watch(() => store.playing, (value) => player?.setPlaying(value));
     watch(() => store.speed, (value) => player?.setSpeed(value));
+    watch(() => settings.volume, (value) => voices?.setVolume(value));
+
     onBeforeUnmount(close);
 
     return {
@@ -258,6 +261,7 @@ export function useStandingPlayer(
                 source.dispose();
                 throw error;
             }
-        }
+        },
+        stopVoice: () => voices?.stop()
     };
 }

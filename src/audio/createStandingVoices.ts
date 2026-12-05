@@ -1,6 +1,7 @@
 import type { StandingVoiceLine } from "@/data/loadStandingPreviewIndex";
 
 import { readAsset } from "@/data/readAsset";
+import { createVolumeControl } from "./createVolumeControl";
 
 export interface StandingExportVoice {
     line: number;
@@ -11,17 +12,22 @@ export interface StandingVoices {
     playNext(): Promise<void>;
     getExportLines(signal: AbortSignal): Promise<StandingExportVoice[]>;
     dispose(): void;
+    setVolume(value: number): void;
+    stop(): void;
 }
 
-export async function createStandingVoices(lines: StandingVoiceLine[], signal: AbortSignal): Promise<StandingVoices> {
+export async function createStandingVoices(lines: StandingVoiceLine[], signal: AbortSignal, volume = 1): Promise<StandingVoices> {
     const clips: HTMLAudioElement[] = [];
     const urls: string[] = [];
     const encoded: ArrayBuffer[] = [];
+    const sources: MediaElementAudioSourceNode[] = [];
 
     let active: HTMLAudioElement | undefined;
     let index = 0;
     let disposed = false;
     let decoded: Promise<StandingExportVoice[]> | undefined;
+    let context: AudioContext | undefined;
+    let volumeControl: ReturnType<typeof createVolumeControl> | undefined;
 
     function stop() {
         active?.pause();
@@ -50,6 +56,15 @@ export async function createStandingVoices(lines: StandingVoiceLine[], signal: A
         signal.removeEventListener("abort", dispose);
         stop();
 
+        for (const source of sources)
+            source.disconnect();
+
+        sources.length = 0;
+        volumeControl?.dispose();
+
+        if (context && context.state !== "closed")
+            void context.close().catch(() => {});
+
         for (const clip of clips)
         {
             clip.onended = null;
@@ -74,6 +89,9 @@ export async function createStandingVoices(lines: StandingVoiceLine[], signal: A
         if (lines.length !== 3)
             throw new Error("Expected three standing voice lines.");
 
+        context = new AudioContext();
+        volumeControl = createVolumeControl(context, volume);
+
         for (const line of lines)
         {
             const bytes = await readAsset(line.file, signal);
@@ -87,6 +105,11 @@ export async function createStandingVoices(lines: StandingVoiceLine[], signal: A
             clips.push(clip);
             clip.preload = "auto";
             clip.src = url;
+
+            const source = context.createMediaElementSource(clip);
+            source.connect(volumeControl.output);
+            sources.push(source);
+
             clip.onended = () => { if (active === clip) active = undefined; };
             clip.load();
         }
@@ -107,7 +130,7 @@ export async function createStandingVoices(lines: StandingVoiceLine[], signal: A
                 try
                 {
                     clip.currentTime = 0;
-                    await clip.play();
+                    await Promise.all([context!.resume(), clip.play()]);
                 }
                 catch (error)
                 {
@@ -165,7 +188,9 @@ export async function createStandingVoices(lines: StandingVoiceLine[], signal: A
 
                 return result;
             },
-            dispose
+            dispose,
+            setVolume: (value) => volumeControl!.setVolume(value),
+            stop
         };
     }
     catch (error)

@@ -14,6 +14,7 @@ import { captureScreenshot } from "@/scene/captureScreenshot";
 import { createAnimationSource } from "./createAnimationSource";
 import { createSceneLayers, type SceneLayers } from "./createSceneLayers";
 import { bindCanvasGestures } from "./bindCanvasGestures";
+import { createVolumeControl } from "@/audio/createVolumeControl";
 import { Application, Renderer, Container } from "pixi.js";
 
 export interface CutscenePreviewSnapshot {
@@ -38,6 +39,7 @@ export interface CutscenePreview {
     capture(options: ScreenshotOptions): Promise<Blob>;
     createExport(options: ScreenshotOptions, signal: AbortSignal): Promise<AnimationSource>;
     setLooping(value: boolean): void;
+    setVolume(value: number): void;
 }
 
 export async function createCutscenePreview(
@@ -64,6 +66,8 @@ export async function createCutscenePreview(
     let disposed = false;
     let previous: CutscenePreviewSnapshot | undefined;
     let audioContext: AudioContext | undefined;
+    let volumeControl: ReturnType<typeof createVolumeControl> | undefined;
+    let volume = 1;
     let audioResources: CutsceneAudioResources | undefined;
     let audio: ReturnType<typeof createCutsceneAudioPlayback> | undefined;
     let audioRunning = false;
@@ -89,6 +93,8 @@ export async function createCutscenePreview(
         removeInteraction?.();
         signal.removeEventListener("abort", dispose);
         document.removeEventListener("visibilitychange", visibility);
+        document.removeEventListener("pointerup", unlockAudio, true);
+        document.removeEventListener("keydown", unlockAudio, true);
 
         controller.abort(signal.aborted ? signal.reason : undefined);
         audioRunning = false;
@@ -99,6 +105,9 @@ export async function createCutscenePreview(
 
         const context = audioContext;
         audioContext = undefined;
+
+        volumeControl?.dispose();
+        volumeControl = undefined;
 
         if (context && context.state !== "closed")
             void context.close().catch(() => {});
@@ -258,6 +267,39 @@ export async function createCutscenePreview(
         }
     }
 
+    function joinAudio(context: AudioContext, version: number) {
+        if (disposed || version !== commandVersion || context !== audioContext || !playing || audioRunning || context.state !== "running")
+            return;
+
+        try
+        {
+            command(() => {
+                if (!document.hidden)
+                    advance();
+
+                if (playing && !audioRunning)
+                    beginAudio();
+            });
+        }
+        catch (error)
+        {
+            dispose();
+            onError(error);
+        }
+    }
+
+    function unlockAudio(event: Event) {
+        const context = audioContext;
+
+        if (!event.isTrusted || disposed || document.hidden || !context || context.state === "closed" || context.state === "running")
+            return;
+        if (event instanceof KeyboardEvent && event.repeat)
+            return;
+
+        const version = commandVersion;
+        void context.resume().then(() => joinAudio(context, version), () => {});
+    }
+
     async function start(restart: boolean, automatic = false) {
         if (disposed)
             throw new Error("Cutscene preview has been disposed.");
@@ -289,26 +331,7 @@ export async function createCutscenePreview(
 
             if (automatic)
             {
-                void resumed.then(() => {
-                    if (disposed || version !== commandVersion || !playing || audioRunning || context.state !== "running")
-                        return;
-
-                    try
-                    {
-                        command(() => {
-                            if (!document.hidden)
-                                advance();
-
-                            if (playing && !audioRunning)
-                                beginAudio();
-                        });
-                    }
-                    catch (error)
-                    {
-                        dispose();
-                        onError(error);
-                    }
-                }, () => {});
+                void resumed.then(() => joinAudio(context, version), () => {});
             }
             else
             {
@@ -464,13 +487,14 @@ export async function createCutscenePreview(
                         return;
 
                     const context = audioContext ??= new AudioContext();
+                    volumeControl ??= createVolumeControl(context, volume);
                     nextAudioResources = await loadCutsceneAudio(nextScene, nextLanguage, context, request.signal, audioCache);
 
                     request.signal.throwIfAborted();
 
                     const cues = nextScene.timeline.audioCues.filter((cue) => nextAudioResources!.buffers.has(cue.mediaId));
                     nextAudio = cues.length > 0
-                        ? createCutsceneAudioPlayback(cues, nextAudioResources.buffers, context)
+                        ? createCutsceneAudioPlayback(cues, nextAudioResources.buffers, context, volumeControl.output)
                         : undefined;
                 })());
 
@@ -597,6 +621,8 @@ export async function createCutscenePreview(
 
         controller.signal.throwIfAborted();
         document.addEventListener("visibilitychange", visibility);
+        document.addEventListener("pointerup", unlockAudio, true);
+        document.addEventListener("keydown", unlockAudio, true);
         visibility();
 
         return {
@@ -721,6 +747,13 @@ export async function createCutscenePreview(
             },
             setLooping(value) {
                 command(() => { looping = value; });
+            },
+            setVolume(value) {
+                if (!Number.isFinite(value) || value < 0 || value > 1)
+                    throw new Error("Volume must be between zero and one.");
+
+                volume = value;
+                volumeControl?.setVolume(value);
             }
         };
     }

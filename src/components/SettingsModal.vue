@@ -1,15 +1,28 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import type { StandingPreviewEntry } from "@/data/loadStandingPreviewIndex";
+
+import PlayIcon from "@/components/icons/PlayIcon.vue";
+
 import { useSettingsStore, type AudioLanguage } from "@/stores/settingsStore";
+import { useAudioTest } from "@/composables/useAudioTest";
+import { nextTick, onBeforeUnmount, onMounted, ref, computed } from "vue";
+
+const props = defineProps<{
+    testVoices?: StandingPreviewEntry["voices"]
+}>();
 
 const emit = defineEmits<{
     (event: "close"): void;
     (event: "language-change"): void;
+    (event: "test-audio"): void;
 }>();
 
 const dialog = ref<HTMLElement | null>(null);
 
 const store = useSettingsStore();
+
+const testFile = computed(() => props.testVoices?.[store.audioLanguage]?.find(line => line.line === 1)?.file);
+const audioTest = useAudioTest(testFile, computed(() => store.volume), computed(() => store.loadAudio));
 
 const languageOptions: Array<{ value: AudioLanguage; label: string }> = [
     { value: "JP", label: "Japanese" },
@@ -25,6 +38,18 @@ function onKeyDown(event: KeyboardEvent) {
 function setAudioLanguage(language: AudioLanguage) {
     store.setAudioLanguage(language);
     emit("language-change");
+}
+
+function toggleAudioTest() {
+    if (audioTest.state.value !== "idle")
+    {
+        audioTest.stop();
+    }
+    else
+    {
+        emit("test-audio");
+        void audioTest.play();
+    }
 }
 
 onMounted(() => {
@@ -111,6 +136,51 @@ onBeforeUnmount(() => {
                                 </span>
                             </span>
                         </label>
+                    </fieldset>
+                    <fieldset class="rounded-lg border border-gray-700 bg-gray-800/60 p-4">
+                        <legend class="px-1 font-medium text-white">Volume</legend>
+
+                        <div class="flex items-center gap-3">
+                            <input
+                                type="range"
+                                min="0"
+                                max="100"
+                                step="1"
+                                aria-label="Volume"
+                                :aria-valuetext="`${Math.round(store.volume * 100)}%`"
+                                :value="Math.round(store.volume * 100)"
+                                class="min-w-0 flex-1 cursor-pointer accent-indigo-400"
+                                @input="store.setVolume(Number(($event.target as HTMLInputElement).value) / 100)"
+                            >
+
+                            <span class="w-10 text-right text-sm tabular-nums text-gray-300">
+                                {{ Math.round(store.volume * 100) }}%
+                            </span>
+
+                            <button
+                                type="button"
+                                :disabled="!store.loadAudio || !testFile"
+                                :aria-label="audioTest.state.value === 'idle' ? 'Play test voice' : 'Stop test voice'"
+                                :title="audioTest.state.value === 'idle' ? 'Play test voice' : 'Stop test voice'"
+                                :aria-busy="audioTest.state.value === 'loading'"
+                                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-indigo-400/40 bg-indigo-500/20 text-indigo-100 transition-colors hover:bg-indigo-500/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+                                @click="toggleAudioTest"
+                            >
+                                <PlayIcon v-if="audioTest.state.value === 'idle'" class="h-5 w-5" />
+
+                                <svg v-else viewBox="0 0 24 24" class="h-5 w-5" fill="currentColor" aria-hidden="true">
+                                    <rect x="6" y="6" width="12" height="12" rx="2" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        <p class="mt-2 text-xs leading-relaxed text-gray-400">
+                            {{ store.loadAudio ? "Test with Mamonir: Miracle Santa's first voice line in the selected language." : "Enable Load audio to test the volume." }}
+                        </p>
+
+                        <p v-if="audioTest.error.value" role="alert" class="mt-2 text-sm text-red-300">
+                            {{ audioTest.error.value }}
+                        </p>
                     </fieldset>
                     <fieldset>
                         <legend class="font-medium text-white">Audio language</legend>
