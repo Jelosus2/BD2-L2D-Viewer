@@ -132,7 +132,19 @@ export function createCutsceneTimeline(scene: CutsceneScene, graph: CutsceneGrap
     function pose() {
         forActiveSpines((spine) => {
             if (duration !== null || !tracks.some((track) => track.spine === spine && track.holdsPose))
+            {
                 spine.applyPose();
+
+                if (
+                    duration !== null && poseTime === duration &&
+                    tracks.some((track) => track.spine === spine && track.holdsPose) &&
+                    spine.state.tracks.some((entry) => entry?.mixingFrom && entry.mixDuration === 0)
+                )
+                {
+                    spine.update(0);
+                    spine.applyPose();
+                }
+            }
         });
 
         if (refreshAfterPose)

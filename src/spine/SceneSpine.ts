@@ -1,9 +1,12 @@
 import { LayeredSpine } from "./LayeredSpine";
+import { correctSpineAppliedTransforms } from "./correctSpineAppliedTransforms";
 import { Physics, Spine } from "@esotericsoftware/spine-pixi-v7";
 
 export class SceneSpine extends LayeredSpine {
     constructor(...args: ConstructorParameters<typeof Spine>) {
         super(...args);
+
+        correctSpineAppliedTransforms(this.skeleton);
         super.internalUpdate(0, 0);
     }
 
