@@ -11,6 +11,7 @@ import ScreenshotModal from "@/components/ScreenshotModal.vue";
 import AnimationExportModal from "@/components/AnimationExportModal.vue";
 import LayerPanel from "@/components/LayerPanel.vue";
 import ImportSpineModal from "@/components/ImportSpineModal.vue";
+import MobileAnimationPicker from "@/components/MobileAnimationPicker.vue";
 import PlusIcon from "@/components/icons/PlusIcon.vue";
 import KoFiIcon from "@/components/icons/KoFiIcon.vue";
 import PatreonIcon from "@/components/icons/PatreonIcon.vue";
@@ -79,6 +80,7 @@ const searches = ref({ characters: "", other: "" });
 const otherError = ref("");
 const versionItems = shallowRef(new Map<string, CharacterVersions>());
 const characterIcons = shallowRef(new Map<string, string>());
+const mobileAnimationOpen = ref(false);
 
 const nameOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
@@ -203,6 +205,8 @@ const sortOrder = computed({
     get: () => sortOrders.value[librarySection.value],
     set: (value: string) => { sortOrders.value[librarySection.value] = value; }
 });
+
+const selectedAnimationLabel = computed(() => fullscreenAnimations.value.find((option) => option.id === fullscreenAnimation.value)?.label ?? "Animation");
 
 function sourceIdFor(id: string) {
     return importedById.value.get(id)?.preset?.ownerId ?? id;
@@ -560,6 +564,11 @@ function compareEntries(a: StandingPreviewEntry, b: StandingPreviewEntry) {
     return sortOrder.value === "name-desc" ? -alphabetical : alphabetical;
 }
 
+function selectMobileAnimation(id: string) {
+    fullscreenAnimation.value = id;
+    mobileAnimationOpen.value = false;
+}
+
 watch(() => cutscene.state.value.time, (time) => {
     if (!scrubbing.value)
         position.value = time;
@@ -632,6 +641,18 @@ watch([fullscreen, playing, ready], ([active, isPlaying, isReady]) => {
     if (!active || !isPlaying || !isReady)
         controlsHidden.value = false;
 }, { flush: "sync" });
+
+watch([
+    ready,
+    fullscreen,
+    mobilePanel,
+    controlsHidden,
+    () => viewerStore.selectedId,
+    () => viewerStore.mode,
+    () => viewerStore.characterVersion
+], () => {
+    mobileAnimationOpen.value = false;
+});
 
 onMounted(initialize);
 
@@ -725,7 +746,7 @@ onBeforeUnmount(() => {
                     </div>
                 </nav>
 
-                <div class="tabs flex self-start gap-1 rounded-md bg-gray-700 p-1">
+                <div class="sidebar-tabs tabs flex self-start gap-1 rounded-md bg-gray-700 p-1">
                     <button :class="{ active: sidebarTab === 'controls' }" type="button" @click="sidebarTab = 'controls'">Controls</button>
                     <button :class="{ active: sidebarTab === 'layers' }" type="button" @click="sidebarTab = 'layers'">Layers</button>
                 </div>
@@ -735,9 +756,14 @@ onBeforeUnmount(() => {
                     <button type="button" class="text-slate-200 underline underline-offset-2" @click="useOriginalModel">Use original model</button>
                 </div>
 
-                <LayerPanel v-if="sidebarTab === 'layers'" :layers="layers" :disabled="!ready" />
+                <LayerPanel
+                    class="sidebar-layers"
+                    :class="{ 'sidebar-layers-hidden': sidebarTab !== 'layers' }"
+                    :layers="layers"
+                    :disabled="!ready"
+                />
 
-                <div v-else class="animation-section flex min-h-0 flex-1 flex-col gap-2">
+                <div v-if="sidebarTab !== 'layers'" class="animation-section flex min-h-0 flex-1 flex-col gap-2">
                     <span>Animations</span>
                     <input v-if="isDating" v-model="animationSearch" class="animation-search" type="search" placeholder="Search animations..." aria-label="Search animations">
 
@@ -922,7 +948,7 @@ onBeforeUnmount(() => {
                         @retry="player.reload"
                     />
 
-                    <div v-if="ready" v-show="!controlsHidden" class="canvas-playback" :class="{ 'has-timeline': isCinematic && duration !== null }">
+                    <div v-if="ready" v-show="!controlsHidden" class="canvas-playback" :class="{ 'has-timeline': isCinematic && duration !== null, 'is-cinematic': isCinematic }">
                         <button
                             type="button"
                             class="canvas-play"
@@ -932,6 +958,21 @@ onBeforeUnmount(() => {
                         >
                             <PauseIcon v-if="playing" aria-hidden="true" />
                             <PlayIcon v-else aria-hidden="true" />
+                        </button>
+                        <button
+                            type="button"
+                            class="canvas-animation"
+                            :disabled="!fullscreenAnimations.length"
+                            :aria-label="`Choose animation: ${selectedAnimationLabel}`"
+                            aria-haspopup="dialog"
+                            aria-controls="mobile-animation-dialog"
+                            :aria-expanded="mobileAnimationOpen"
+                            @click="mobileAnimationOpen = true"
+                        >
+                            <span>{{ selectedAnimationLabel }}</span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path d="m6 15 6-6 6 6" />
+                            </svg>
                         </button>
                         <div v-if="isCinematic" class="canvas-timeline">
                             <input
@@ -953,6 +994,15 @@ onBeforeUnmount(() => {
                             </span>
                         </div>
                     </div>
+
+                    <MobileAnimationPicker
+                        v-if="mobileAnimationOpen"
+                        :options="fullscreenAnimations"
+                        :selected="fullscreenAnimation"
+                        @close="mobileAnimationOpen = false"
+                        @select="selectMobileAnimation"
+                    />
+
                     <button
                         v-if="controlsHidden"
                         ref="showControlsButton"
@@ -1386,7 +1436,8 @@ select:focus-visible {
     gap: 0.5rem;
 }
 
-.canvas-play {
+.canvas-play,
+.canvas-animation {
     display: none;
 }
 
@@ -1793,6 +1844,10 @@ select:focus-visible {
     height: 1.75rem;
 }
 
+.sidebar-layers-hidden {
+    display: none;
+}
+
 @media (max-width: 1151px) {
     .navbar-brand {
         gap: 0.5rem;
@@ -1843,8 +1898,13 @@ select:focus-visible {
         overflow-y: auto;
     }
 
+    .sidebar-tabs,
     .animation-section {
-        flex: none;
+        display: none;
+    }
+
+    .sidebar-layers {
+        display: flex;
     }
 
     .animation-list {
@@ -1939,7 +1999,7 @@ select:focus-visible {
     }
 
     .fullscreen-controls {
-        bottom: max(4.75rem, calc(env(safe-area-inset-bottom) + 4rem));
+        display: none;
     }
 
     .fullscreen-play {
@@ -1966,6 +2026,46 @@ select:focus-visible {
 
     .controls-bottom .button-row {
         display: none;
+    }
+
+    .canvas-animation {
+        display: flex;
+        flex: 0 1 11rem;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.375rem;
+        min-width: 0;
+        max-width: 42%;
+        min-height: 2.75rem;
+        padding: 0.25rem 0.5rem;
+        border-radius: 0.5rem;
+        background: rgb(148 163 184 / 10%);
+        color: #e2e8f0;
+        font-size: 0.8125rem;
+        text-align: left;
+        touch-action: manipulation;
+    }
+
+    .canvas-playback:not(.is-cinematic) .canvas-animation {
+        flex: 0 0 auto;
+        max-width: min(16rem, calc(100vw - 7rem));
+    }
+
+    .canvas-animation span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .canvas-animation svg {
+        flex: 0 0 0.875rem;
+        width: 0.875rem;
+        height: 0.875rem;
+    }
+
+    .canvas-animation:focus-visible {
+        outline: 2px solid #c4b5fd;
+        outline-offset: 2px;
     }
 }
 </style>
