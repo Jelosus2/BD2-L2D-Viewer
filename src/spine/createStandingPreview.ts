@@ -11,6 +11,7 @@ import { LayeredSpine } from "./LayeredSpine";
 import { createSceneLayers, type SceneLayers } from "@/scene/createSceneLayers";
 import { parseSpineSkeleton } from "./parseSpineSkeleton";
 import { bindCanvasGestures } from "@/scene/bindCanvasGestures";
+import { clampCanvasZoom } from "@/scene/clampCanvasZoom";
 import { ALPHA_MODES, Application, BaseTexture, Container, extensions, type FederatedPointerEvent } from "pixi.js";
 import { DarkTintRenderer, SpineTexture, TextureAtlas } from "@esotericsoftware/spine-pixi-v7";
 
@@ -212,7 +213,7 @@ export async function createStandingPreview(
             if (!Number.isFinite(factor) || factor <= 0)
                 throw new Error("Invalid zoom factor.");
 
-            view.zoom = Math.min(4, Math.max(0.25, view.zoom * factor));
+            view.zoom = clampCanvasZoom(view.zoom * factor);
             updateCamera();
         }
 

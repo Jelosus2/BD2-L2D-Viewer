@@ -39,6 +39,7 @@ import { loadContentRelease, type ContentBadge } from "@/data/loadContentRelease
 import { loadOtherPreviewIndex } from "@/data/loadOtherPreviewIndex";
 import { loadCharacterVersions, characterVersions, isCharacterVersion, type CharacterVersion, type CharacterVersions } from "@/data/loadCharacterVersions";
 import { loadCharacterIcons } from "@/data/loadCharacterIcons";
+import { MIN_CANVAS_ZOOM } from "@/scene/clampCanvasZoom";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, nextTick, defineAsyncComponent } from "vue";
 
 const ChangelogModal = defineAsyncComponent(() => import("@/components/ChangelogModal.vue"));
@@ -886,13 +887,13 @@ onBeforeUnmount(() => {
                     </div>
 
                     <div v-show="!controlsHidden" class="canvas-zoom" role="group" aria-label="View zoom">
-                        <button type="button" :disabled="!ready || zoom <= 0.25" aria-label="Zoom out" @click="player.zoomBy(1 / 1.2)">
+                        <button type="button" :disabled="!ready || zoom <= MIN_CANVAS_ZOOM" aria-label="Zoom out" @click="player.zoomBy(1 / 1.2)">
                             <MinusIcon />
                         </button>
                         <button type="button" class="zoom-reset" :disabled="!ready" aria-label="Reset view" title="Reset zoom and position" @click="player.resetView">
                             {{ Math.round(zoom * 100) }}%
                         </button>
-                        <button type="button" :disabled="!ready || zoom >= 4" aria-label="Zoom in" @click="player.zoomBy(1.2)">
+                        <button type="button" :disabled="!ready" aria-label="Zoom in" @click="player.zoomBy(1.2)">
                             <PlusIcon />
                         </button>
                     </div>
@@ -1684,7 +1685,9 @@ select:focus-visible {
 }
 
 .canvas-zoom .zoom-reset {
-    width: 4rem;
+    width: auto;
+    min-width: 4rem;
+    padding: 0 0.5rem;
     font-size: 0.875rem;
     font-variant-numeric: tabular-nums;
 }

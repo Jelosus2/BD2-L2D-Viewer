@@ -1,3 +1,5 @@
+import { clampCanvasZoom } from "./clampCanvasZoom";
+
 interface CanvasView {
     x: number;
     y: number;
@@ -62,7 +64,7 @@ export function bindCanvasGestures(canvas: HTMLCanvasElement, view: CanvasView, 
                 return;
             }
 
-            const zoom = Math.min(4, Math.max(0.25, view.zoom * next.distance / pinch.distance));
+            const zoom = clampCanvasZoom(view.zoom * next.distance / pinch.distance);
             const ratio = zoom / view.zoom;
 
             view.x = next.x - next.width / 2 - (pinch.x - next.width / 2 - view.x) * ratio;

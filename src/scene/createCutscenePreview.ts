@@ -15,6 +15,7 @@ import { createAnimationSource } from "./createAnimationSource";
 import { createSceneLayers, type SceneLayers } from "./createSceneLayers";
 import { bindCanvasGestures } from "./bindCanvasGestures";
 import { createVolumeControl } from "@/audio/createVolumeControl";
+import { clampCanvasZoom } from "./clampCanvasZoom";
 import { Application, Renderer, Container } from "pixi.js";
 
 export interface CutscenePreviewSnapshot {
@@ -708,7 +709,7 @@ export async function createCutscenePreview(
                 if (!Number.isFinite(factor) || factor <= 0)
                     throw new Error("Invalid zoom factor.");
 
-                view.zoom = Math.min(4, Math.max(0.25, view.zoom * factor));
+                view.zoom = clampCanvasZoom(view.zoom * factor);
                 updateCamera();
             },
             resetView() {
