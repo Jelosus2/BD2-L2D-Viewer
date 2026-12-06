@@ -1,5 +1,48 @@
 export default [
     {
+        "date": "06/12/2026",
+        "changes": [
+            "Fixed Nebris: New Hire fated guest arm placement and hands disappearing at the end of some animations.",
+            "Added an Autoplay and repeat setting for ultimate and fated guest animations, enabled by default.",
+            "Added a searchable animation picker on mobile so you can select animations without opening the controls menu.",
+            "Simplified the mobile controls menu and improved access to layer controls.",
+            "Improved scene loading and added separate settings to skip background layers and audio downloads.",
+            "Added a volume setting with a voice playback button to test the selected volume.",
+            "Improved autoplay audio recovery after interacting with the page when the browser initially blocks sound.",
+            "Removed the 400% zoom limit from the canvas controls, scroll wheel and pinch gestures.",
+            "Improved download retries and loading error messages for files affected by browser caching or data saving.",
+            "Added a supporters section displaying current paid Patreon members with their tiers and Ko-fi donors. Thank you for supporting the site!",
+            "Restored live animation previews while dragging the seek bar and optimized seeking to reduce lag.",
+            "Sorted fated guest animations numerically across the desktop, mobile and fullscreen animation pickers."
+        ]
+    },
+    {
+        "date": "04/12/2026",
+        "changes": [
+            "Completely rewrote the viewer with a new rendering engine and support for the game's Spine 4.2 animations!",
+            "Moved the website to bd2l2dviewer.jelosus1.dev. Old GitHub Pages links redirect to the new site while keeping the selected character and animation.",
+            "Added Sacred Justia: Pure Santa, Olivier: Magical Winter, Luvencia: Override Santa, Mamonir: Miracle Santa and Valze: Dominant Santa icons, voices, standing and ultimate animations.",
+            "Added Luvencia: Override Santa fated guest animations.",
+            "Added Original, One Store and R18 animation versions for supported costumes.",
+            "Added Japanese (R18) voices, with original Japanese voices used when a character has no dedicated R18 recording.",
+            "Updated standing model placement to match the game's lobby framing.",
+            "Replaced manually assembled ultimate animations with full cutscenes and loops, including their backgrounds and synchronized voices and sound effects.",
+            "Reworked fated guest animations with automatic skin selection, animation mixing and synchronized audio where available.",
+            "Added a non-interactive Complete animation for each fated guest that follows a successful progression through its stages.",
+            "Added Aquila: Sealed Desires fated guest animations, which were unavailable in the previous viewer.",
+            "Expanded NPC coverage and added an Other category for additional game Spine assets.",
+            "Added screenshot previews with custom dimensions, transparency and current-camera options.",
+            "Added animation export previews with MP4, WebM, synchronized audio and selectable standing voice lines.",
+            "Added PNG frame exports in ZIP archives with estimated download sizes.",
+            "Added fullscreen canvas playback with animation selection, playback controls and an option to hide the controls.",
+            "Reworked layer selection and visibility controls, scroll-wheel zoom and the zoom percentage display.",
+            "Added local Spine model imports, including mods, with an optional matching game setup.",
+            "Added character list sorting by name or release date and automatic New and Updated labels.",
+            "Improved mobile navigation with separate controls and character menus, pinch zoom and playback controls on the canvas.",
+            "Refreshed the navbar, filters, loading indicator and changelog."
+        ]
+    },
+    {
         "date": "19/11/2026",
         "changes": [
             "Added Venaka: Cheers to Victory icon and voices.",
