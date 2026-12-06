@@ -6,6 +6,7 @@ import type { SceneSpine } from "@/spine/SceneSpine";
 
 import { createSceneBindings } from "./createSceneBindings";
 import { createSpineTrackBinding } from "@/spine/createSpineTrackBinding";
+import { Physics } from "@esotericsoftware/spine-pixi-v7";
 
 export interface CutsceneTimeline {
     readonly time: number;
@@ -13,7 +14,7 @@ export interface CutsceneTimeline {
     readonly duration: number | null;
     readonly paused: boolean;
     advance(deltaSeconds: number): void;
-    seek(timeSeconds: number): void;
+    seek(timeSeconds: number, preview?: boolean): void;
     pause(): void;
     resume(): void;
     dispose(): void;
@@ -29,6 +30,7 @@ export function createCutsceneTimeline(scene: CutsceneScene, graph: CutsceneGrap
     let pausePoseTime = 0;
     let paused = false;
     let disposed = false;
+    let deferWorld = false;
     let properties: SceneBindings | undefined;
     let tracks: SpineTrackBinding[] = [];
 
@@ -133,7 +135,7 @@ export function createCutsceneTimeline(scene: CutsceneScene, graph: CutsceneGrap
         forActiveSpines((spine) => {
             if (duration !== null || !tracks.some((track) => track.spine === spine && track.holdsPose))
             {
-                spine.applyPose();
+                spine.applyPose(!deferWorld);
 
                 if (
                     duration !== null && poseTime === duration &&
@@ -142,12 +144,12 @@ export function createCutsceneTimeline(scene: CutsceneScene, graph: CutsceneGrap
                 )
                 {
                     spine.update(0);
-                    spine.applyPose();
+                    spine.applyPose(!deferWorld);
                 }
             }
         });
 
-        if (refreshAfterPose)
+        if (refreshAfterPose && !deferWorld)
             graph.refresh();
     }
 
@@ -160,7 +162,7 @@ export function createCutsceneTimeline(scene: CutsceneScene, graph: CutsceneGrap
             ? duration === null ? 0 : value
             : (tick(value % propertyPeriodSeconds!) % propertyPeriodTicks) * 1e-12;
 
-        properties!.evaluate(propertyTime);
+        properties!.evaluate(propertyTime, !deferWorld);
 
         for (const track of tracks)
             track.evaluate(duration === null ? propertyTime : value);
@@ -306,7 +308,7 @@ export function createCutsceneTimeline(scene: CutsceneScene, graph: CutsceneGrap
 
             pauseTime = target;
         },
-        seek(timeSeconds) {
+        seek(timeSeconds, preview = false) {
             check();
             tick(timeSeconds);
 
@@ -315,13 +317,39 @@ export function createCutsceneTimeline(scene: CutsceneScene, graph: CutsceneGrap
             if (duration !== null && timeSeconds > duration)
                 throw new Error("Seek time exceeds the cutscene duration.");
 
-            reset();
-            runTo(timeSeconds);
+            deferWorld = preview && duration !== null && [...graph.spines.values()].every(spine => spine.skeleton.physicsConstraints.length === 0);
 
-            if (paused)
+            try
             {
-                for (const track of tracks)
-                    track.pause();
+                if (!deferWorld || timeSeconds < time || pauseTime !== 0)
+                {
+                    reset();
+                }
+                else if (paused)
+                {
+                    for (const track of tracks)
+                        track.resume();
+                }
+
+                runTo(timeSeconds);
+
+                if (deferWorld)
+                {
+                    for (const spine of graph.spines.values())
+                        spine.skeleton.updateWorldTransform(Physics.update);
+
+                    graph.refresh();
+                }
+
+                if (paused)
+                {
+                    for (const track of tracks)
+                        track.pause();
+                }
+            }
+            finally
+            {
+                deferWorld = false;
             }
         },
         pause() {

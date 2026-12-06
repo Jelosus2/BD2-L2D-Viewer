@@ -47,6 +47,7 @@ const ChangelogModal = defineAsyncComponent(() => import("@/components/Changelog
 const SupportersModal = defineAsyncComponent(() => import("@/components/SupportersModal.vue"));
 const siteHomeUrl = import.meta.env.BASE_URL;
 const siteIconUrl = `${siteHomeUrl}favicon.ico`;
+const seekStep = 0.001;
 
 const host = ref<HTMLDivElement | null>(null);
 const items = ref<StandingPreviewEntry[]>([]);
@@ -92,6 +93,10 @@ const viewerStore = useViewerStore();
 const settingsStore = useSettingsStore();
 
 let request: AbortController | undefined;
+let scrubFrame: number | undefined;
+let scrubPointer: number | undefined;
+let resumeAfterScrub = false;
+let nextScrubPreview = 0;
 
 const selected = computed(() => items.value.find((item) => item.id === viewerStore.selectedId));
 const importedById = computed(() => new Map(importedModels.value.map(model => [model.entry.id, model])));
@@ -377,9 +382,89 @@ function toggle() {
         viewerStore.playing = !viewerStore.playing;
 }
 
-function seek() {
+function clearScrubbing() {
+    if (scrubFrame !== undefined)
+        cancelAnimationFrame(scrubFrame);
+
+    scrubFrame = undefined;
+    scrubPointer = undefined;
+    resumeAfterScrub = false;
+    nextScrubPreview = 0;
     scrubbing.value = false;
-    void cutscene.seek(position.value);
+
+    window.removeEventListener("pointerup", finishPointerScrubbing);
+    window.removeEventListener("pointercancel", finishPointerScrubbing);
+    window.removeEventListener("blur", finishScrubbing);
+}
+
+function beginScrubbing(event?: PointerEvent) {
+    if (event && (event.button !== 0 || !event.isPrimary))
+        return;
+    if (scrubbing.value || !ready.value || !isCinematic.value || duration.value === null)
+        return;
+
+    resumeAfterScrub = cutscene.state.value.playing;
+    scrubPointer = event?.pointerId;
+    scrubbing.value = true;
+
+    void cutscene.pause();
+
+    window.addEventListener("pointerup", finishPointerScrubbing);
+    window.addEventListener("pointercancel", finishPointerScrubbing);
+    window.addEventListener("blur", finishScrubbing);
+}
+
+function scrub(event: Event) {
+    beginScrubbing();
+
+    if (!scrubbing.value)
+        return;
+
+    const time = (event.target as HTMLInputElement).valueAsNumber;
+    position.value = duration.value !== null && duration.value - time < seekStep ? duration.value : time;
+
+    if (scrubFrame !== undefined)
+        return;
+
+    scrubFrame = requestAnimationFrame(previewScrub);
+}
+
+function previewScrub(now: number) {
+    scrubFrame = undefined;
+
+    if (!scrubbing.value || !ready.value)
+        return;
+
+    if (now < nextScrubPreview)
+    {
+        scrubFrame = requestAnimationFrame(previewScrub);
+        return;
+    }
+
+    const start = performance.now();
+    void cutscene.seek(position.value, true);
+    const cost = performance.now() - start;
+
+    nextScrubPreview = performance.now() + Math.max(1000 / 30 - cost, cost);
+}
+
+function finishScrubbing() {
+    if (!scrubbing.value)
+        return;
+
+    const time = position.value;
+    const resume = resumeAfterScrub && ready.value && duration.value !== null && time < duration.value;
+
+    clearScrubbing();
+    void cutscene.seek(time, true);
+
+    if (resume)
+        void cutscene.play();
+}
+
+function finishPointerScrubbing(event: PointerEvent) {
+    if (scrubPointer === undefined || event.pointerId === scrubPointer)
+        finishScrubbing();
 }
 
 async function initialize() {
@@ -592,7 +677,8 @@ watch([ultimateOptions, fatedOptions], () => {
 });
 
 watch(cinematicEntry, () => {
-    scrubbing.value = false;
+    clearScrubbing();
+
     screenshotOpen.value = false;
     animationExportOpen.value = false;
 }, { flush: "sync" });
@@ -664,9 +750,15 @@ watch([
     mobileAnimationOpen.value = false;
 });
 
+watch(ready, (value) => {
+    if (!value)
+        clearScrubbing();
+}, { flush: "sync" });
+
 onMounted(initialize);
 
 onBeforeUnmount(() => {
+    clearScrubbing();
     request?.abort();
     importedModels.value.forEach(model => model.dispose());
 });
@@ -997,15 +1089,15 @@ onBeforeUnmount(() => {
                                 type="range"
                                 min="0"
                                 :max="duration"
-                                step="0.001"
+                                :step="seekStep"
                                 aria-label="Cutscene position"
-                                @pointerdown="scrubbing = true"
-                                @input="scrubbing = true"
-                                @change="seek"
-                                @pointercancel="scrubbing = false"
+                                @pointerdown="beginScrubbing"
+                                @input="scrub"
+                                @change="finishScrubbing"
+                                @blur="finishScrubbing"
                             >
                             <span class="canvas-time" aria-label="Cutscene time">
-                                {{ cutscene.state.value.time.toFixed(2) }} / {{ duration === null ? "∞" : duration.toFixed(2) }} s
+                                {{ (scrubbing ? position : cutscene.state.value.time).toFixed(2) }} / {{ duration === null ? "∞" : duration.toFixed(2) }} s
                             </span>
                         </div>
                     </div>

@@ -15,9 +15,11 @@ export class SceneSpine extends LayeredSpine {
         this.skeleton.update(deltaSeconds * this.state.timeScale);
     }
 
-    applyPose(): void {
+    applyPose(updateWorld = true): void {
         this.state.apply(this.skeleton);
-        this.skeleton.updateWorldTransform(Physics.update);
+
+        if (updateWorld)
+            this.skeleton.updateWorldTransform(Physics.update);
     }
 
     initializePose(

@@ -31,7 +31,7 @@ export interface CutscenePreview {
     play(automatic?: boolean): Promise<void>;
     pause(): void;
     replay(): Promise<void>;
-    seek(timeSeconds: number): void;
+    seek(timeSeconds: number, preview?: boolean): void;
     dispose(): void;
     setSpeed(value: number): void;
     zoomBy(factor: number): void;
@@ -658,11 +658,11 @@ export async function createCutscenePreview(
             replay() {
                 return start(true);
             },
-            seek(timeSeconds) {
+            seek(timeSeconds, preview = false) {
                 commandVersion++;
 
                 command(() => {
-                    timeline!.seek(timeSeconds);
+                    timeline!.seek(timeSeconds, preview && !playing);
                     audio?.pause();
                     audioRunning = false;
 

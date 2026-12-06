@@ -250,8 +250,9 @@ export function useCutscenePlayer(
             return load();
         },
         toggle: () => control((current) => state.value.playing ? current.pause() : current.play()),
+        play: () => control((current) => current.play()),
         pause: () => control((current) => current.pause()),
-        seek: (time: number) => control((current) => current.seek(time)),
+        seek: (time: number, preview = false) => control((current) => current.seek(time, preview)),
         zoomBy: (factor: number) => {
             void control((current) => {
                 current.zoomBy(factor);

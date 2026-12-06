@@ -5,7 +5,7 @@ import type { PropertyTrack } from "@/types/scene";
 import { createPropertySampler } from "@/scene/createPropertySampler";
 
 export interface SceneBindings {
-    evaluate(timeSeconds: number): void;
+    evaluate(timeSeconds: number, refresh?: boolean): void;
     dispose(): void;
 }
 
@@ -218,7 +218,7 @@ export function createSceneBindings(scene: CutsceneScene, graph: CutsceneGraph):
     });
 
     return {
-        evaluate(timeSeconds) {
+        evaluate(timeSeconds, refresh = true) {
             if (disposed)
                 throw new Error("Scene bindings have been disposed.");
 
@@ -232,7 +232,8 @@ export function createSceneBindings(scene: CutsceneScene, graph: CutsceneGraph):
                 write();
 
             evaluated = true;
-            graph.refresh();
+            if (refresh)
+                graph.refresh();
         },
         dispose() {
             if (disposed)
