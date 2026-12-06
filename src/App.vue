@@ -25,6 +25,7 @@ import LayerSelectIcon from "@/components/icons/LayerSelectIcon.vue";
 import FullscreenIcon from "@/components/icons/FullscreenIcon.vue";
 import PlayIcon from "@/components/icons/PlayIcon.vue";
 import PauseIcon from "@/components/icons/PauseIcon.vue";
+import HeartIcon from "@/components/icons/HeartIcon.vue";
 
 import { loadStandingPreviewIndex, type StandingPreviewEntry } from "@/data/loadStandingPreviewIndex";
 import { loadUltimateOptions } from "@/data/loadUltimateOptions";
@@ -43,6 +44,7 @@ import { MIN_CANVAS_ZOOM } from "@/scene/clampCanvasZoom";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, nextTick, defineAsyncComponent } from "vue";
 
 const ChangelogModal = defineAsyncComponent(() => import("@/components/ChangelogModal.vue"));
+const SupportersModal = defineAsyncComponent(() => import("@/components/SupportersModal.vue"));
 const siteHomeUrl = import.meta.env.BASE_URL;
 const siteIconUrl = `${siteHomeUrl}favicon.ico`;
 
@@ -82,6 +84,7 @@ const otherError = ref("");
 const versionItems = shallowRef(new Map<string, CharacterVersions>());
 const characterIcons = shallowRef(new Map<string, string>());
 const mobileAnimationOpen = ref(false);
+const supportersOpen = ref(false);
 
 const nameOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
@@ -701,6 +704,7 @@ onBeforeUnmount(() => {
                     </svg>
                 </button>
                 <button type="button" aria-label="Settings" @click="settingsOpen = true"><SettingsIcon /></button>
+                <button class="desktop-action" type="button" aria-label="Supporters" title="Supporters" @click="supportersOpen = true"><HeartIcon /></button>
                 <button class="desktop-action" type="button" aria-label="Changelog" @click="changelogOpen = true"><ChangelogIcon /></button>
                 <a class="desktop-action" href="https://github.com/Jelosus2/BD2-L2D-Viewer" target="_blank" rel="noopener" aria-label="GitHub"><GithubIcon /></a>
                 <button
@@ -742,6 +746,10 @@ onBeforeUnmount(() => {
                             <PatreonIcon aria-hidden="true" />
                             <span>Patreon</span>
                         </a>
+                        <button class="mobile-link" type="button" @click="supportersOpen = true">
+                            <HeartIcon />
+                            <span>Supporters</span>
+                        </button>
                         <button class="mobile-link" type="button" @click="changelogOpen = true">
                             <ChangelogIcon aria-hidden="true" />
                             <span>Changelog</span>
@@ -1214,6 +1222,7 @@ onBeforeUnmount(() => {
             @close="settingsOpen = false"
         />
 
+        <SupportersModal v-if="supportersOpen" @close="supportersOpen = false" />
         <ChangelogModal v-if="changelogOpen" @close="changelogOpen = false" />
     </main>
 </template>
@@ -1763,7 +1772,7 @@ select:focus-visible {
 
 .mobile-links-grid {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.25rem;
 }
 
