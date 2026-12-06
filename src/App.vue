@@ -110,9 +110,20 @@ const ultimateOptions = computed(() => hasMode(viewerStore.selectedId, "ultimate
 const isUltimate = computed(() => viewerStore.mode === "ultimate");
 const isDating = computed(() => viewerStore.mode === "dating");
 const isCinematic = computed(() => viewerStore.mode !== "character");
-const fatedOptions = computed(() => hasMode(viewerStore.selectedId, "dating")
-    ? versionDefinition.value?.dating[viewerStore.characterVersion] ?? fatedById.value.get(sourceId.value) ?? []
-    : []);
+const fatedOptions = computed(() => {
+    const options = hasMode(viewerStore.selectedId, "dating")
+        ? versionDefinition.value?.dating[viewerStore.characterVersion] ?? fatedById.value.get(sourceId.value) ?? []
+        : [];
+
+    return [...options].sort((a, b) => {
+        if (a.animation === null)
+            return b.animation === null ? 0 : -1;
+        if (b.animation === null)
+            return 1;
+
+        return nameOrder.compare(a.animation, b.animation);
+    });
+});
 
 const filteredFatedOptions = computed(() => {
     const terms = animationSearch.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
