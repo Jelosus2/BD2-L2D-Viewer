@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 const props = defineProps<{
     options: ReadonlyArray<{ id: string; label: string }>;
     selected: string;
+    fullscreen?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -15,6 +16,7 @@ const dialog = ref<HTMLDialogElement | null>(null);
 const list = ref<HTMLDivElement | null>(null);
 const search = ref("");
 const offset = ref(0);
+const focused = ref(props.selected);
 
 const desktop = window.matchMedia("(min-width: 1152px)");
 
@@ -26,8 +28,13 @@ const filtered = computed(() => {
     return props.options.filter((option) => terms.every((term) => option.label.toLowerCase().includes(term)));
 });
 
+const positions = computed(() => new Map(props.options.map((option, index) => [option.id, index + 1])));
+const focusId = computed(() => filtered.value.some(option => option.id === focused.value)
+    ? focused.value
+    : filtered.value[0]?.id);
+
 function closeOnDesktop() {
-    if (desktop.matches)
+    if (desktop.matches && !props.fullscreen)
         emit("close");
 }
 
@@ -79,13 +86,21 @@ function moveFocus(event: KeyboardEvent) {
     buttons[next]?.focus();
 }
 
+function focusFirst() {
+    list.value?.querySelector<HTMLButtonElement>("button")?.focus();
+}
+
 onMounted(async () => {
     desktop.addEventListener("change", closeOnDesktop);
     dialog.value!.showModal();
 
     await nextTick();
 
-    list.value?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+    const selected = list.value?.querySelector<HTMLButtonElement>("[aria-selected=true]");
+    selected?.scrollIntoView({ block: "nearest" });
+
+    if (props.fullscreen && desktop.matches)
+        selected?.focus({ preventScroll: true });
 });
 
 onBeforeUnmount(() => {
@@ -97,10 +112,11 @@ onBeforeUnmount(() => {
 
 <template>
     <dialog
-        id="mobile-animation-dialog"
+        id="animation-dialog"
         ref="dialog"
         class="animation-sheet"
-        aria-labelledby="mobile-animation-title"
+        aria-labelledby="animation-picker-title"
+        :class="{ 'is-fullscreen': fullscreen }"
         @click="backdrop"
         @cancel.prevent="emit('close')"
     >
@@ -114,13 +130,19 @@ onBeforeUnmount(() => {
             >
                 <span class="sheet-handle" aria-hidden="true"></span>
                 <div class="sheet-heading">
-                    <h2 id="mobile-animation-title">Animations <span>{{ options.length }}</span></h2>
+                    <h2 id="animation-picker-title">Animations <span>{{ options.length }}</span></h2>
                     <button type="button" class="sheet-close" aria-label="Close animations" @click="emit('close')">&times;</button>
                 </div>
             </header>
 
             <div v-if="options.length > 8" class="sheet-search">
-                <input v-model="search" type="search" placeholder="Search animations..." aria-label="Search animations">
+                <input
+                    v-model="search"
+                    type="search"
+                    placeholder="Search animations..."
+                    aria-label="Search animations"
+                    @keydown.down.prevent="focusFirst"
+                >
             </div>
 
             <div ref="list" class="sheet-list" role="listbox" aria-label="Animations" @keydown="moveFocus">
@@ -130,9 +152,12 @@ onBeforeUnmount(() => {
                     type="button"
                     role="option"
                     :aria-selected="selected === option.id"
+                    :tabindex="focusId === option.id ? 0 : -1"
                     @click="emit('select', option.id)"
+                    @focus="focused = option.id"
                 >
-                    <span>{{ option.label }}</span>
+                    <span v-if="fullscreen" class="option-position">{{ positions.get(option.id) }}</span>
+                    <span class="option-label">{{ option.label }}</span>
                     <svg v-if="selected === option.id" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                         <path d="m5 12 4 4L19 6" />
                     </svg>
@@ -277,6 +302,18 @@ onBeforeUnmount(() => {
     outline-offset: -2px;
 }
 
+.option-position {
+    flex: 0 0 2rem;
+    color: #94a3b8;
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.option-label {
+    flex: 1;
+    min-width: 0;
+}
+
 @keyframes sheet-enter {
     from {
         transform: translateY(2rem);
@@ -284,8 +321,46 @@ onBeforeUnmount(() => {
     }
 }
 
+
+@keyframes picker-enter {
+    from {
+        transform: translateY(0.5rem);
+        opacity: 0;
+    }
+}
+
+@media (min-width: 1152px) {
+    .animation-sheet.is-fullscreen {
+        inset: auto auto max(7.75rem, calc(env(safe-area-inset-bottom) + 6.75rem)) max(0.75rem, env(safe-area-inset-left));
+        width: min(30rem, calc(100vw - 1.5rem));
+        max-width: none;
+        max-height: min(38rem, 65dvh, calc(100dvh - 8.5rem));
+        margin: 0;
+    }
+
+    .is-fullscreen .sheet-panel {
+        max-height: min(38rem, 65dvh, calc(100dvh - 8.5rem));
+        border-bottom: 1px solid #374151;
+        border-radius: 1rem;
+        animation: picker-enter 160ms ease-out;
+    }
+
+    .is-fullscreen .sheet-handle {
+        display: none;
+    }
+
+    .is-fullscreen .sheet-header {
+        padding-top: 0.25rem;
+    }
+
+    .is-fullscreen .sheet-search {
+        padding-block: 0.25rem;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .sheet-panel {
+    .sheet-panel,
+    .is-fullscreen .sheet-panel {
         animation: none;
     }
 }

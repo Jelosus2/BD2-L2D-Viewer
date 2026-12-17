@@ -11,7 +11,7 @@ import ScreenshotModal from "@/components/ScreenshotModal.vue";
 import AnimationExportModal from "@/components/AnimationExportModal.vue";
 import LayerPanel from "@/components/LayerPanel.vue";
 import ImportSpineModal from "@/components/ImportSpineModal.vue";
-import MobileAnimationPicker from "@/components/MobileAnimationPicker.vue";
+import AnimationPicker from "@/components/AnimationPicker.vue";
 import PlusIcon from "@/components/icons/PlusIcon.vue";
 import KoFiIcon from "@/components/icons/KoFiIcon.vue";
 import PatreonIcon from "@/components/icons/PatreonIcon.vue";
@@ -84,7 +84,7 @@ const searches = ref({ characters: "", other: "" });
 const otherError = ref("");
 const versionItems = shallowRef(new Map<string, CharacterVersions>());
 const characterIcons = shallowRef(new Map<string, string>());
-const mobileAnimationOpen = ref(false);
+const animationPickerOpen = ref(false);
 const supportersOpen = ref(false);
 
 const nameOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
@@ -242,6 +242,7 @@ const sortOrder = computed({
 });
 
 const selectedAnimationLabel = computed(() => fullscreenAnimations.value.find((option) => option.id === fullscreenAnimation.value)?.label ?? "Animation");
+const selectedAnimationPosition = computed(() => fullscreenAnimations.value.findIndex(option => option.id === fullscreenAnimation.value) + 1);
 
 function sourceIdFor(id: string) {
     return importedById.value.get(id)?.preset?.ownerId ?? id;
@@ -693,9 +694,9 @@ function compareEntries(a: StandingPreviewEntry, b: StandingPreviewEntry) {
     return sortOrder.value === "name-desc" ? -alphabetical : alphabetical;
 }
 
-function selectMobileAnimation(id: string) {
+function selectAnimation(id: string) {
     fullscreenAnimation.value = id;
-    mobileAnimationOpen.value = false;
+    animationPickerOpen.value = false;
 }
 
 function prepareAudioTest() {
@@ -789,7 +790,7 @@ watch([
     () => viewerStore.mode,
     () => viewerStore.characterVersion
 ], () => {
-    mobileAnimationOpen.value = false;
+    animationPickerOpen.value = false;
 });
 
 watch(ready, (value) => {
@@ -1075,20 +1076,22 @@ onBeforeUnmount(() => {
                             <PlayIcon v-else aria-hidden="true" />
                         </button>
 
-                        <label class="fullscreen-animation">
-                            <span>Animation</span>
-                            <select
-                                v-memo="[fullscreenAnimation, fullscreenAnimations, ready]"
-                                v-model="fullscreenAnimation"
-                                :disabled="!ready"
-                                aria-label="Fullscreen animation"
-                            >
-                                <option v-for="option in fullscreenAnimations" :key="option.id" :value="option.id">{{ option.label }}</option>
-                            </select>
+                        <button
+                            type="button"
+                            class="fullscreen-animation"
+                            :disabled="!ready || !fullscreenAnimations.length"
+                            :aria-label="`Choose animation: ${selectedAnimationLabel}`"
+                            aria-haspopup="dialog"
+                            aria-controls="animation-dialog"
+                            :aria-expanded="animationPickerOpen"
+                            @click="animationPickerOpen = true"
+                        >
+                            <span>Animation <small>{{ selectedAnimationPosition }} / {{ fullscreenAnimations.length }}</small></span>
+                            <strong>{{ selectedAnimationLabel }}</strong>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" />
                             </svg>
-                        </label>
+                        </button>
                     </div>
 
                     <ModelLoading
@@ -1122,9 +1125,9 @@ onBeforeUnmount(() => {
                             :disabled="!fullscreenAnimations.length"
                             :aria-label="`Choose animation: ${selectedAnimationLabel}`"
                             aria-haspopup="dialog"
-                            aria-controls="mobile-animation-dialog"
-                            :aria-expanded="mobileAnimationOpen"
-                            @click="mobileAnimationOpen = true"
+                            aria-controls="animation-dialog"
+                            :aria-expanded="animationPickerOpen"
+                            @click="animationPickerOpen = true"
                         >
                             <span>{{ selectedAnimationLabel }}</span>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -1151,12 +1154,13 @@ onBeforeUnmount(() => {
                         </div>
                     </div>
 
-                    <MobileAnimationPicker
-                        v-if="mobileAnimationOpen"
+                    <AnimationPicker
+                        v-if="animationPickerOpen"
                         :options="fullscreenAnimations"
                         :selected="fullscreenAnimation"
-                        @close="mobileAnimationOpen = false"
-                        @select="selectMobileAnimation"
+                        :fullscreen="fullscreen"
+                        @close="animationPickerOpen = false"
+                        @select="selectAnimation"
                     />
 
                     <button
@@ -1672,6 +1676,8 @@ select:focus-visible {
     min-height: 2.75rem;
     border-radius: 0.625rem;
     background: rgb(51 65 85 / 65%);
+    text-align: left;
+    cursor: pointer;
 }
 
 .fullscreen-animation span {
@@ -1684,22 +1690,32 @@ select:focus-visible {
     pointer-events: none;
 }
 
-.fullscreen-animation select {
-    appearance: none;
-    height: 2.75rem;
+.fullscreen-animation strong {
+    display: block;
     padding: 1rem 2rem 0.25rem 0.625rem;
-    border: 0;
-    background: transparent;
+    overflow: hidden;
     color: #f8fafc;
     font-size: 0.875rem;
+    font-weight: 500;
     line-height: 1.25rem;
+    white-space: nowrap;
     text-overflow: ellipsis;
-    cursor: pointer;
 }
 
-.fullscreen-animation option {
-    background: #1e293b;
-    color: #f8fafc;
+.fullscreen-animation small {
+    margin-left: 0.375rem;
+    color: #c4b5fd;
+    font-size: inherit;
+    font-variant-numeric: tabular-nums;
+}
+
+.fullscreen-animation:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.fullscreen-animation[aria-expanded="true"] {
+    box-shadow: inset 0 0 0 1px #a78bfa;
 }
 
 .fullscreen-animation svg {
@@ -1714,13 +1730,9 @@ select:focus-visible {
 }
 
 .fullscreen-play:focus-visible,
-.fullscreen-animation:focus-within {
+.fullscreen-animation:focus-visible {
     outline: 2px solid #c4b5fd;
     outline-offset: 3px;
-}
-
-.fullscreen-animation select:focus-visible {
-    outline: none;
 }
 
 .layer-hint {
