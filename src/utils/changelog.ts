@@ -1,5 +1,17 @@
 export default [
     {
+        "date": "17/12/2026",
+        "changes": [
+            "Added Palette: Miracle Present and Valze: Ace Hunter icons, voices, standing and ultimate animations.",
+            "Added Eleaneer: Shadow Bunny fated guest animations with voices and sound effects.",
+            "Restored seek bars for standing animations and loops.",
+            "Improved fullscreen animation selection with search and clearer highlighting of the selected animation.",
+            "Added an optional Play next Fated Guest animation setting, which returns to the first animation after reaching the last.",
+            "Added saved favorites and a Favorites only filter.",
+            "Added randomized Fated Guest reaction voices while preserving composed voice sequences."
+        ]
+    },
+    {
         "date": "06/12/2026",
         "changes": [
             "Fixed Nebris: New Hire fated guest arm placement and hands disappearing at the end of some animations.",
