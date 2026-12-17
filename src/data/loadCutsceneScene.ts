@@ -55,7 +55,7 @@ export async function loadCutsceneScene(catalogUrl: string, signal: AbortSignal,
 
 function parseScene(value: unknown, revision: string, isLoop: boolean): CutsceneScene {
     const scene = object(value);
-    check(scene.schemaVersion === 1 && scene.revision === revision, "scene schema/revision mismatch");
+    check((scene.schemaVersion === 1 || scene.schemaVersion === 2) && scene.revision === revision, "scene schema/revision mismatch");
     check(scene.variant === (isLoop ? "cutscene-loop-prototype" : "cutscene-prototype"), "unsupported scene variant");
 
     const rawLayout = object(scene.layout);
@@ -596,6 +596,18 @@ function parseScene(value: unknown, revision: string, isLoop: boolean): Cutscene
         check(!audioIds.has(id) && !clipIds.has(id), "duplicate audio cue ID");
         check(asset?.kind === "audio", "invalid audio cue media");
 
+        const choices = entry.choices === undefined ? undefined : array(entry.choices).map(value => {
+            const item = object(value);
+            return {
+                offsetSeconds: number(item.offsetSeconds, 0),
+                durationSeconds: number(item.durationSeconds, Number.MIN_VALUE)
+            };
+        });
+
+        check(choices === undefined || asset.role === "voice" && choices.length >= 2 && choices.length <= 16 &&
+            entry.repeatEverySeconds === undefined && new Set(choices.map(item => item.offsetSeconds)).size === choices.length,
+            "invalid voice recording choices");
+
         const cue = {
             id,
             mediaId,
@@ -608,7 +620,8 @@ function parseScene(value: unknown, revision: string, isLoop: boolean): Cutscene
             },
             ...(entry.repeatEverySeconds === undefined ? {} : {
                 repeatEverySeconds: number(entry.repeatEverySeconds, 1 / 120)
-            })
+            }),
+            ...(choices === undefined ? {} : { choices })
         };
 
         check(cue.repeatEverySeconds === undefined || isLoop && asset.role === "effect" &&
@@ -619,7 +632,16 @@ function parseScene(value: unknown, revision: string, isLoop: boolean): Cutscene
         number(cue.start + cue.sourceWindowSeconds);
 
         for (const variant of Object.values(asset.variants))
+        {
             check(variant !== undefined && (variant.state === "unavailable" || cue.offsetSeconds < variant.durationSeconds), "audio offset exceeds recording");
+
+            if (variant?.state === "ready" && choices)
+            {
+                check(choices[0].offsetSeconds === cue.offsetSeconds && choices.every(item =>
+                    item.offsetSeconds + item.durationSeconds <= variant.durationSeconds + 1 / 48000),
+                    "voice choice exceeds its packed recording");
+            }
+        }
 
         audioIds.add(id);
         usedMedia.add(mediaId);
@@ -636,6 +658,8 @@ function parseScene(value: unknown, revision: string, isLoop: boolean): Cutscene
 
     check(propertyPeriodSeconds === undefined || (isLoop && Number.isSafeInteger(Math.trunc(propertyPeriodSeconds / 1e-12 + 0.5))),
         "invalid property repeat period");
+
+    check((scene.schemaVersion === 2) === audioCues.some(cue => cue.choices !== undefined), "voice choice schema mismatch");
 
     let durationSeconds: number | null = null;
     if (isLoop)

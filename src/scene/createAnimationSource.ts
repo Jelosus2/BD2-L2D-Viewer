@@ -126,7 +126,22 @@ export function createAnimationSource(
             throw new Error("The animation has no usable duration.");
 
         const audio = {
-            cues: structuredClone(scene.timeline.audioCues.filter((cue) => buffers.has(cue.mediaId))),
+            cues: scene.timeline.audioCues.filter((cue) => buffers.has(cue.mediaId)).map(cue => {
+                const { choices, ...selected } = structuredClone(cue);
+                if (!choices)
+                    return selected;
+
+                const choice = choices[Math.floor(Math.random() * choices.length)];
+
+                return {
+                    ...selected,
+                    offsetSeconds: choice.offsetSeconds,
+                    sourceWindowSeconds: selected.clipEndPolicy.mode === "stop"
+                        ? Math.min(choice.durationSeconds, selected.sourceWindowSeconds)
+                        : choice.durationSeconds,
+                    clipEndPolicy: { mode: "stop" as const }
+                };
+            }),
             buffers: new Map(buffers)
         };
 

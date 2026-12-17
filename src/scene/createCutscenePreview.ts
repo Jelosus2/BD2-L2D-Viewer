@@ -193,7 +193,7 @@ export async function createCutscenePreview(
             {
                 timeline!.seek(nextTime % duration);
                 timeline!.resume();
-                beginAudio();
+                beginAudio(true);
             }
             else
             {
@@ -298,13 +298,13 @@ export async function createCutscenePreview(
         last = performance.now();
     }
 
-    function beginAudio() {
+    function beginAudio(reroll = false) {
         audio?.pause();
         audioRunning = audio !== undefined && audioContext?.state === "running";
 
         if (audioRunning)
         {
-            audio!.play(timeline!.time, speed);
+            audio!.play(timeline!.time, speed, reroll);
 
             if (document.hidden)
                 audio!.pause();
@@ -353,14 +353,19 @@ export async function createCutscenePreview(
 
         const version = ++commandVersion;
         const context = audioContext;
+        let reroll = restart;
 
         command(() => {
             audio?.pause();
             audioRunning = false;
 
             const end = timeline!.duration ?? cycleEnd;
+
             if (restart || (end !== undefined && timeline!.time >= end))
+            {
+                reroll = true;
                 timeline!.seek(0);
+            }
 
             resetCycleEnd();
             timeline!.pause();
@@ -391,7 +396,7 @@ export async function createCutscenePreview(
             throw new Error("Could not start cutscene audio playback.");
 
         command(() => {
-            beginAudio();
+            beginAudio(reroll);
 
             timeline!.resume();
             playing = true;

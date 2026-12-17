@@ -26,4 +26,5 @@ export interface AudioCue {
     gain: number;
     clipEndPolicy: AudioEndPolicy;
     repeatEverySeconds?: number;
+    choices?: Array<{ offsetSeconds: number; durationSeconds: number }>;
 }

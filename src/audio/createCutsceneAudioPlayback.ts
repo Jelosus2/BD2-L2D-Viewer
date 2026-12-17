@@ -2,7 +2,7 @@ import type { AudioCue } from "@/types/audio";
 
 export interface CutsceneAudioPlayback {
     readonly time: number;
-    play(timeSeconds: number, speed?: number): void;
+    play(timeSeconds: number, speed?: number, reroll?: boolean): void;
     pause(): void;
     dispose(): void;
 }
@@ -21,7 +21,10 @@ export function createCutsceneAudioPlayback(
         if (cue.clipEndPolicy.mode === "fade")
             throw new Error("Cutscene audio fades require separate support.");
 
-        const length = Math.max(0, buffer.duration - cue.offsetSeconds);
+        const choice = cue.choices ? Math.floor(Math.random() * cue.choices.length) : 0;
+        const selected = cue.choices?.[choice];
+        const offset = selected?.offsetSeconds ?? cue.offsetSeconds;
+        const length = selected?.durationSeconds ?? Math.max(0, buffer.duration - offset);
         const period = cue.repeatEverySeconds;
 
         if (period !== undefined && (!Number.isFinite(period) || period < 1 / 120 ||
@@ -33,7 +36,11 @@ export function createCutsceneAudioPlayback(
         return {
             buffer,
             start: cue.start,
-            offset: cue.offsetSeconds,
+            offset,
+            choices: cue.choices,
+            choice,
+            window: cue.sourceWindowSeconds,
+            stop: cue.clipEndPolicy.mode === "stop",
             gain: cue.gain,
             duration: cue.clipEndPolicy.mode === "stop" ? Math.min(length, cue.sourceWindowSeconds) : length,
             period,
@@ -142,7 +149,7 @@ export function createCutsceneAudioPlayback(
 
             return time();
         },
-        play(timeSeconds, speed = rate) {
+        play(timeSeconds, speed = rate, reroll = false) {
             check();
 
             if (!Number.isFinite(timeSeconds) || timeSeconds < 0)
@@ -153,6 +160,26 @@ export function createCutsceneAudioPlayback(
                 throw new Error("Cutscene audio context has been closed.");
 
             stopVoices();
+
+            if (reroll)
+            {
+                for (const clip of clips)
+                {
+                    if (!clip.choices || clip.choices.length < 2)
+                        continue;
+
+                    let index = Math.floor(Math.random() * (clip.choices.length - 1));
+                    if (index >= clip.choice)
+                        index++;
+
+                    const selected = clip.choices[index];
+
+                    clip.choice = index;
+                    clip.offset = selected.offsetSeconds;
+                    clip.duration = clip.stop ? Math.min(selected.durationSeconds, clip.window) : selected.durationSeconds;
+                }
+            }
+
             rate = speed;
             position = timeSeconds;
             startedAt = context.currentTime;
