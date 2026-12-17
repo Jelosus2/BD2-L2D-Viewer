@@ -41,6 +41,7 @@ import { loadOtherPreviewIndex } from "@/data/loadOtherPreviewIndex";
 import { loadCharacterVersions, characterVersions, isCharacterVersion, type CharacterVersion, type CharacterVersions } from "@/data/loadCharacterVersions";
 import { loadCharacterIcons } from "@/data/loadCharacterIcons";
 import { MIN_CANVAS_ZOOM } from "@/scene/clampCanvasZoom";
+import { useFavoritesStore } from "@/stores/favoritesStore";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, nextTick, defineAsyncComponent } from "vue";
 
 const ChangelogModal = defineAsyncComponent(() => import("@/components/ChangelogModal.vue"));
@@ -86,11 +87,13 @@ const versionItems = shallowRef(new Map<string, CharacterVersions>());
 const characterIcons = shallowRef(new Map<string, string>());
 const animationPickerOpen = ref(false);
 const supportersOpen = ref(false);
+const favoritesOnly = ref(false);
 
 const nameOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 const viewerStore = useViewerStore();
 const settingsStore = useSettingsStore();
+const favoritesStore = useFavoritesStore();
 
 let request: AbortController | undefined;
 let scrubFrame: number | undefined;
@@ -194,6 +197,8 @@ const filtered = computed(() => {
     const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
 
     return items.value.filter((item) => {
+        if (favoritesOnly.value && !favoritesStore.allIds.has(item.id))
+            return false;
         if ((item.kind === "other") !== (librarySection.value === "other"))
             return false;
         if (librarySection.value === "characters" && category.value !== "all" && item.kind !== category.value)
@@ -400,6 +405,7 @@ function resetFilters() {
     category.value = "all";
     ultimateOnly.value = false;
     fatedOnly.value = false;
+    favoritesOnly.value = false;
 }
 
 function toggle() {
@@ -671,6 +677,10 @@ function compareEntries(a: StandingPreviewEntry, b: StandingPreviewEntry) {
         const badge = entry.kind === "custom" ? undefined : contentBadges.value.get(entry.id);
         return badge === "new" ? 2 : badge === "updated" ? 1 : 0;
     };
+
+    const favoritePriority = Number(favoritesStore.allIds.has(b.id)) - Number(favoritesStore.allIds.has(a.id));
+    if (favoritePriority)
+        return favoritePriority;
 
     const badgePriority = priority(b) - priority(a);
     if (badgePriority)
@@ -1219,8 +1229,8 @@ onBeforeUnmount(() => {
                     <input v-model="search" type="search" placeholder="Search..." aria-label="Search models">
                     <button
                         type="button"
-                        aria-label="Filter characters"
-                        :class="{ filtered: librarySection === 'characters' && (category !== 'all' || ultimateOnly || fatedOnly) }"
+                        aria-label="Filter models"
+                        :class="{ filtered: favoritesOnly || librarySection === 'characters' && (category !== 'all' || ultimateOnly || fatedOnly) }"
                         @click="filtersDialog?.showModal()"
                     >
                         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M6 12h12M10 19h4" /></svg>
@@ -1238,32 +1248,43 @@ onBeforeUnmount(() => {
                 </p>
 
                 <div class="model-list flex-1 overflow-y-auto px-2 sidebar-scroll">
-                    <button
-                        v-for="item in filtered"
-                        :key="item.id"
-                        class="character-row relative flex min-h-20 w-full items-center gap-2 overflow-hidden rounded p-2 text-left"
-                        type="button"
-                        :aria-pressed="item.id === viewerStore.selectedId"
-                        @click="selectModel(item.id)"
-                    >
-                        <span
-                            v-if="item.kind !== 'custom' && contentBadges.has(item.id)"
-                            class="pointer-events-none absolute -left-7 top-2.5 z-10 w-24 -rotate-45 py-0.5 text-center text-[10px] font-black tracking-wider text-white shadow-md shadow-black/40"
-                            :class="contentBadges.get(item.id) === 'updated' ? 'bg-amber-500' : 'bg-emerald-500'"
-                            role="img"
-                            :aria-label="contentBadges.get(item.id) === 'updated' ? 'Updated entry' : 'New entry'"
+                    <div v-for="item in filtered" :key="item.id" class="character-row" :class="{ selected: item.id === viewerStore.selectedId }">
+                        <button class="character-select" type="button" :aria-pressed="item.id === viewerStore.selectedId" @click="selectModel(item.id)">
+                            <span
+                                v-if="item.kind !== 'custom' && contentBadges.has(item.id)"
+                                class="pointer-events-none absolute -left-7 top-2.5 z-10 w-24 -rotate-45 py-0.5 text-center text-[10px] font-black tracking-wider text-white shadow-md shadow-black/40"
+                                :class="contentBadges.get(item.id) === 'updated' ? 'bg-amber-500' : 'bg-emerald-500'"
+                                role="img"
+                                :aria-label="contentBadges.get(item.id) === 'updated' ? 'Updated entry' : 'New entry'"
+                            >
+                                {{ contentBadges.get(item.id) === "updated" ? "UPDATED" : "NEW" }}
+                            </span>
+                            <span v-if="item.kind === 'other'" class="other-icon" aria-hidden="true">
+                                <LayerSelectIcon :active="true" />
+                            </span>
+                            <img v-else :src="characterIcons.get(sourceIdFor(item.id)) || unknownCharacterIcon" class="size-16 shrink-0 rounded-full object-cover" alt="" width="64" height="64" loading="lazy" decoding="async">
+                            <span class="character-details">
+                                <span class="text-lg">{{ item.label }}</span>
+                                <span v-if="hasMode(item.id, 'dating') || hasMode(item.id, 'ultimate')" class="character-badges">
+                                    <span v-if="hasMode(item.id, 'dating')" class="rounded bg-blue-500 px-2 text-xs font-bold">FG</span>
+                                    <span v-if="hasMode(item.id, 'ultimate')" class="rounded bg-purple-500 px-2 text-xs font-bold">U</span>
+                                </span>
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            class="favorite-toggle"
+                            :aria-pressed="favoritesStore.allIds.has(item.id)"
+                            :aria-label="(favoritesStore.allIds.has(item.id) ? 'Remove from favorites: ' : 'Add to favorites: ') + item.label"
+                            :title="favoritesStore.allIds.has(item.id) ? 'Remove from favorites' : 'Add to favorites'"
+                            @click="favoritesStore.toggle(item.id, item.kind === 'custom')"
                         >
-                            {{ contentBadges.get(item.id) === "updated" ? "UPDATED" : "NEW" }}
-                        </span>
-                        <span v-if="item.kind === 'other'" class="other-icon" aria-hidden="true">
-                            <LayerSelectIcon :active="true" />
-                        </span>
-                        <img v-else :src="characterIcons.get(sourceIdFor(item.id)) || unknownCharacterIcon" class="size-16 shrink-0 rounded-full object-cover" alt="" width="64" height="64" loading="lazy" decoding="async">
-                        <span class="min-w-0 text-lg">{{ item.label }}</span>
-                        <span v-if="hasMode(item.id, 'dating')" class="ml-auto shrink-0 rounded bg-blue-500 px-2 text-xs font-bold">FG</span>
-                        <span v-if="hasMode(item.id, 'ultimate')" class="ml-auto shrink-0 rounded bg-purple-500 px-2 text-xs font-bold">U</span>
-                    </button>
-                    <p v-if="items.length && !filtered.length">No matching entries.</p>
+                            <HeartIcon />
+                        </button>
+                    </div>
+                    <p v-if="items.length && !filtered.length" class="p-2 text-sm text-gray-400">
+                        {{ favoritesOnly ? "No matching favorites." : "No matching entries." }}
+                    </p>
                 </div>
             </aside>
         </div>
@@ -1294,6 +1315,16 @@ onBeforeUnmount(() => {
                 <a href="https://browndust2.miraheze.org" target="_blank" rel="noopener noreferrer" class="underline">Brown Dust 2 Wiki</a>.
                 Entries without a date appear last.
             </p>
+
+            <button
+                type="button"
+                class="favorites-filter mb-4"
+                :aria-pressed="favoritesOnly"
+                @click="favoritesOnly = !favoritesOnly"
+            >
+                <span>Favorites only</span>
+                <HeartIcon />
+            </button>
 
             <div v-if="librarySection === 'characters'" class="space-y-3">
                 <button
@@ -1352,11 +1383,11 @@ onBeforeUnmount(() => {
                 </button>
             </div>
 
-            <div v-if="librarySection === 'characters'" class="mt-5 flex justify-end">
+            <div class="mt-5 flex justify-end">
                 <button
                     type="button"
                     class="rounded bg-gray-700 px-3 py-2 text-sm transition-colors enabled:hover:bg-gray-600"
-                    :disabled="category === 'all' && !ultimateOnly && !fatedOnly"
+                    :disabled="!favoritesOnly && (librarySection !== 'characters' || category === 'all' && !ultimateOnly && !fatedOnly)"
                     @click="resetFilters"
                 >
                     Reset filters
@@ -1505,7 +1536,7 @@ svg {
 }
 
 .animation-list button[aria-pressed="true"],
-.character-row[aria-pressed="true"] {
+.character-row.selected {
     background: #374151;
 }
 
@@ -2050,6 +2081,92 @@ select:focus-visible {
 
 .sidebar-layers-hidden {
     display: none;
+}
+
+.character-row {
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    border-radius: 0.25rem;
+}
+
+.character-select {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 1;
+    min-width: 0;
+    min-height: 5rem;
+    padding: 0.5rem;
+    text-align: left;
+}
+
+.character-details {
+    display: grid;
+    gap: 0.375rem;
+    min-width: 0;
+}
+
+.character-badges {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.favorite-toggle {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.375rem;
+    color: #9ca3af;
+}
+
+.favorite-toggle svg,
+.favorites-filter svg {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.favorite-toggle[aria-pressed="true"],
+.favorites-filter[aria-pressed="true"] {
+    color: #f9a8d4;
+}
+
+.favorite-toggle[aria-pressed="true"] svg,
+.favorites-filter[aria-pressed="true"] svg {
+    fill: currentColor;
+}
+
+.favorite-toggle:hover,
+.favorite-toggle:focus-visible {
+    background: rgb(244 114 182 / 12%);
+}
+
+.character-select:focus-visible,
+.favorite-toggle:focus-visible,
+.favorites-filter:focus-visible {
+    outline: 2px solid #c4b5fd;
+    outline-offset: -2px;
+}
+
+.favorites-filter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.75rem;
+    border: 1px solid #374151;
+    border-radius: 0.25rem;
+    font-size: 0.875rem;
+    text-align: left;
+}
+
+.favorites-filter[aria-pressed="true"] {
+    border-color: #f9a8d4;
+    background: rgb(244 114 182 / 10%);
 }
 
 @media (max-width: 1151px) {
