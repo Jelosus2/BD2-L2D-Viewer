@@ -16,12 +16,14 @@ import { createSceneLayers, type SceneLayers } from "./createSceneLayers";
 import { bindCanvasGestures } from "./bindCanvasGestures";
 import { createVolumeControl } from "@/audio/createVolumeControl";
 import { clampCanvasZoom } from "./clampCanvasZoom";
+import { getLoopDuration } from "./getLoopDuration";
 import { Application, Renderer, Container } from "pixi.js";
 
 export interface CutscenePreviewSnapshot {
     time: number;
     duration: number | null;
     playing: boolean;
+    cycleDuration?: number;
 }
 
 export interface CutscenePreview {
@@ -132,7 +134,14 @@ export async function createCutscenePreview(
     }
 
     function publish() {
-        const snapshot = { time: timeline!.time, duration: timeline!.duration, playing };
+        const snapshot = {
+            time: timeline!.time,
+            duration: timeline!.duration,
+            playing,
+            cycleDuration: timeline!.duration === null ? getLoopDuration(scene, graph!) : undefined
+        };
+
+
         if (previous?.time === snapshot.time && previous.playing === playing)
             return;
 
@@ -628,7 +637,12 @@ export async function createCutscenePreview(
 
         return {
             get snapshot() {
-                return { time: timeline!.time, duration: timeline!.duration, playing };
+                return {
+                    time: timeline!.time,
+                    duration: timeline!.duration,
+                    playing,
+                    cycleDuration: timeline!.duration === null ? getLoopDuration(scene, graph!) : undefined
+                };
             },
             get zoom() {
                 return view.zoom;

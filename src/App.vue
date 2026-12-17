@@ -167,12 +167,27 @@ const status = computed(() => isCinematic.value ? cutscene.status.value : standi
 const error = computed(() => isCinematic.value ? cutscene.error.value : standing.error.value);
 const ready = computed(() => status.value === "Ready");
 const playing = computed(() => isCinematic.value ? cutscene.state.value.playing : viewerStore.playing);
-const duration = computed(() => cutscene.state.value.duration);
+const duration = computed(() => isCinematic.value
+    ? cutscene.state.value.duration ?? cutscene.state.value.cycleDuration ?? null
+    : standing.state.value.duration);
+
+const playbackTime = computed(() => {
+    if (!isCinematic.value)
+        return standing.state.value.time;
+
+    const state = cutscene.state.value;
+    const cycle = state.cycleDuration;
+
+    return state.duration === null && cycle && state.time !== cycle
+        ? state.time % cycle
+        : state.time;
+});
 
 const player = {
     reload: () => isCinematic.value ? cutscene.reload() : standing.reload(),
     zoomBy: (factor: number) => isCinematic.value ? cutscene.zoomBy(factor) : standing.zoomBy(factor),
-    resetView: () => isCinematic.value ? cutscene.resetView() : standing.resetView()
+    resetView: () => isCinematic.value ? cutscene.resetView() : standing.resetView(),
+    seek: (time: number, preview = false) => isCinematic.value ? cutscene.seek(time, preview) : standing.seek(time)
 };
 
 const filtered = computed(() => {
@@ -411,14 +426,23 @@ function clearScrubbing() {
 function beginScrubbing(event?: PointerEvent) {
     if (event && (event.button !== 0 || !event.isPrimary))
         return;
-    if (scrubbing.value || !ready.value || !isCinematic.value || duration.value === null)
+    if (scrubbing.value || !ready.value || !duration.value)
         return;
 
-    resumeAfterScrub = cutscene.state.value.playing;
+    resumeAfterScrub = playing.value;
+    position.value = playbackTime.value;
     scrubPointer = event?.pointerId;
     scrubbing.value = true;
 
-    void cutscene.pause();
+    if (isCinematic.value)
+    {
+        void cutscene.pause();
+    }
+    else
+    {
+        viewerStore.playing = false;
+        standing.stopVoice();
+    }
 
     window.addEventListener("pointerup", finishPointerScrubbing);
     window.addEventListener("pointercancel", finishPointerScrubbing);
@@ -453,7 +477,7 @@ function previewScrub(now: number) {
     }
 
     const start = performance.now();
-    void cutscene.seek(position.value, true);
+    void player.seek(position.value, true);
     const cost = performance.now() - start;
 
     nextScrubPreview = performance.now() + Math.max(1000 / 30 - cost, cost);
@@ -464,13 +488,18 @@ function finishScrubbing() {
         return;
 
     const time = position.value;
-    const resume = resumeAfterScrub && ready.value && duration.value !== null && time < duration.value;
+    const resume = resumeAfterScrub && ready.value && (!isCinematic.value || cutscene.state.value.duration === null || duration.value !== null && time < duration.value);
 
     clearScrubbing();
-    void cutscene.seek(time, true);
+    void player.seek(time, true);
 
     if (resume)
-        void cutscene.play();
+    {
+        if (isCinematic.value)
+            void cutscene.play();
+        else
+            viewerStore.playing = true;
+    }
 }
 
 function finishPointerScrubbing(event: PointerEvent) {
@@ -674,7 +703,7 @@ function prepareAudioTest() {
     standing.stopVoice();
 }
 
-watch(() => cutscene.state.value.time, (time) => {
+watch(playbackTime, (time) => {
     if (!scrubbing.value)
         position.value = time;
 });
@@ -702,6 +731,8 @@ watch([
     () => viewerStore.fatedId,
     () => viewerStore.characterVersion
 ], () => {
+    clearScrubbing();
+
     if (!selected.value)
         return;
 
@@ -1066,7 +1097,15 @@ onBeforeUnmount(() => {
                         @retry="player.reload"
                     />
 
-                    <div v-if="ready" v-show="!controlsHidden" class="canvas-playback" :class="{ 'has-timeline': isCinematic && duration !== null, 'is-cinematic': isCinematic }">
+                    <div
+                        v-if="ready"
+                        v-show="!controlsHidden"
+                        class="canvas-playback"
+                        :class="{
+                            'has-timeline': duration !== null && duration > 0,
+                            'is-cinematic': isCinematic
+                        }"
+                    >
                         <button
                             type="button"
                             class="canvas-play"
@@ -1092,23 +1131,22 @@ onBeforeUnmount(() => {
                                 <path d="m6 15 6-6 6 6" />
                             </svg>
                         </button>
-                        <div v-if="isCinematic" class="canvas-timeline">
+                        <div v-if="duration !== null && duration > 0" class="canvas-timeline">
                             <input
-                                v-if="duration !== null"
                                 v-model.number="position"
                                 class="accent-purple-400"
                                 type="range"
                                 min="0"
                                 :max="duration"
                                 :step="seekStep"
-                                aria-label="Cutscene position"
+                                aria-label="Animation position"
                                 @pointerdown="beginScrubbing"
                                 @input="scrub"
                                 @change="finishScrubbing"
                                 @blur="finishScrubbing"
                             >
-                            <span class="canvas-time" aria-label="Cutscene time">
-                                {{ (scrubbing ? position : cutscene.state.value.time).toFixed(2) }} / {{ duration === null ? "∞" : duration.toFixed(2) }} s
+                            <span class="canvas-time" aria-label="Animation time">
+                                {{ (scrubbing ? position : playbackTime).toFixed(2) }} / {{ duration.toFixed(2) }} s
                             </span>
                         </div>
                     </div>

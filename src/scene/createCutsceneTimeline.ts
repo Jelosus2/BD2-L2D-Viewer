@@ -235,6 +235,9 @@ export function createCutsceneTimeline(scene: CutsceneScene, graph: CutsceneGrap
                     spine.skeleton.setSkinByName(component.skin);
 
                 spine.skeleton.setToSetupPose();
+                spine.skeleton.time = 0;
+                spine.skeleton.physicsConstraints.forEach((constraint) => constraint.reset());
+
                 spine.skeleton.scaleX = component.flipX ? -1 : 1;
                 spine.skeleton.scaleY = component.flipY ? -1 : 1;
 
@@ -312,8 +315,6 @@ export function createCutsceneTimeline(scene: CutsceneScene, graph: CutsceneGrap
             check();
             tick(timeSeconds);
 
-            if (duration === null && timeSeconds !== 0)
-                throw new Error("Continuous loops only support restarting at zero.");
             if (duration !== null && timeSeconds > duration)
                 throw new Error("Seek time exceeds the cutscene duration.");
 

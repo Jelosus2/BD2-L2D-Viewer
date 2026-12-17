@@ -1,6 +1,6 @@
 import type { StandingPreviewEntry } from "@/data/loadStandingPreviewIndex";
 import type { StandingVoices } from "@/audio/createStandingVoices";
-import type { StandingPlayer } from "@/spine/createStandingPreview";
+import type { StandingPlayer, StandingPlaybackSnapshot } from "@/spine/createStandingPreview";
 import type { ScreenshotOptions } from "@/scene/captureScreenshot";
 import type { StandingScene } from "@/data/loadStandingScene";
 import type { ImportedSpinePreset } from "@/data/applyImportedSpine";
@@ -28,6 +28,7 @@ export function useStandingPlayer(
     const voiceLoading = ref(false);
     const layers = shallowRef<StandingPlayer["layers"]>();
     const zoom = ref(1);
+    const state = ref<StandingPlaybackSnapshot>({ time: 0, duration: null });
 
     let controller: AbortController | undefined;
     let voiceController: AbortController | undefined;
@@ -47,6 +48,7 @@ export function useStandingPlayer(
         player = undefined;
         layers.value = undefined;
         zoom.value = 1;
+        state.value = { time: 0, duration: null };
 
         animations.value = [];
         voiceLoading.value = false;
@@ -134,6 +136,9 @@ export function useStandingPlayer(
             }, (value) => {
                 if (controller === current && !current.signal.aborted)
                     zoom.value = value;
+            }, (value) => {
+                if (controller === current && !current.signal.aborted)
+                    state.value = value;
             });
 
             if (controller !== current || current.signal.aborted)
@@ -189,6 +194,8 @@ export function useStandingPlayer(
         voiceLoading,
         layers,
         zoom,
+        state,
+        seek: (time: number) => player?.seek(time),
         reload,
         zoomBy: (factor: number) => {
             if (!player)

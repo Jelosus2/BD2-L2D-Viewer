@@ -12,6 +12,7 @@ import { createSceneLayers, type SceneLayers } from "@/scene/createSceneLayers";
 import { parseSpineSkeleton } from "./parseSpineSkeleton";
 import { bindCanvasGestures } from "@/scene/bindCanvasGestures";
 import { clampCanvasZoom } from "@/scene/clampCanvasZoom";
+import { seekStandingAnimation } from "./seekStandingAnimation";
 import { ALPHA_MODES, Application, BaseTexture, Container, extensions, type FederatedPointerEvent } from "pixi.js";
 import { DarkTintRenderer, SpineTexture, TextureAtlas } from "@esotericsoftware/spine-pixi-v7";
 
@@ -29,6 +30,12 @@ export interface StandingPlayer {
     resetView(): void;
     capture(options: ScreenshotOptions): Promise<Blob>;
     createExport(options: ScreenshotOptions, signal: AbortSignal): Promise<AnimationSource>;
+    seek(time: number): void;
+}
+
+export interface StandingPlaybackSnapshot {
+    time: number;
+    duration: number | null;
 }
 
 export async function createStandingPreview(
@@ -36,7 +43,8 @@ export async function createStandingPreview(
     scene: StandingScene,
     signal: AbortSignal,
     onInteract?: () => boolean | void,
-    onZoomChange?: (value: number) => void
+    onZoomChange?: (value: number) => void,
+    onChange?: (value: StandingPlaybackSnapshot) => void
 ): Promise<StandingPlayer> {
     const controller = new AbortController();
     const textures: BaseTexture[] = [];
@@ -50,6 +58,7 @@ export async function createStandingPreview(
     let speed = 1;
     let selectedAnimation = "";
     let layers: SceneLayers | undefined;
+    let seekTime: number | undefined;
 
     function dispose() {
         if (disposed)
@@ -253,6 +262,16 @@ export async function createStandingPreview(
         for (const mix of media.mixes)
             spine.state.data.setMix(mix.from, mix.to, mix.seconds);
 
+        function snapshot(): StandingPlaybackSnapshot {
+            const entry = spine.state.getCurrent(0);
+            const duration = entry ? entry.animationEnd - entry.animationStart : 0;
+
+            return {
+                time: seekTime ?? (entry ? entry.getAnimationTime() - entry.animationStart : 0),
+                duration
+            };
+        }
+
         function setAnimation(name: string) {
             if (disposed)
                 return;
@@ -263,6 +282,7 @@ export async function createStandingPreview(
                 throw new Error(`Animation not found: ${name}`);
 
             selectedAnimation = name;
+            seekTime = undefined;
 
             spine.state.clearTracks();
             spine.skeleton.setToSetupPose();
@@ -281,6 +301,7 @@ export async function createStandingPreview(
 
             spine.update(0);
             application.render();
+            onChange?.(snapshot());
         }
 
         layers = createSceneLayers(application);
@@ -322,6 +343,9 @@ export async function createStandingPreview(
 
             spine.state.setAnimation(0, motionName, false);
             spine.state.addAnimation(0, idleName, true, motion.duration);
+
+            seekTime = undefined;
+            onChange?.(snapshot());
         });
 
         const removeGestures = bindCanvasGestures(application.view, view, updateCamera, () => {
@@ -391,6 +415,8 @@ export async function createStandingPreview(
 
         application.ticker.add(() => {
             spine.update(Math.min(application.ticker.deltaMS / 1000, 0.05) * speed);
+            seekTime = undefined;
+            onChange?.(snapshot());
         });
 
         onVisibility = () => {
@@ -412,6 +438,16 @@ export async function createStandingPreview(
             },
             dispose,
             setAnimation,
+            seek(time) {
+                if (disposed)
+                    return;
+
+                seekStandingAnimation(spine, time);
+                seekTime = time;
+
+                application.render();
+                onChange?.(snapshot());
+            },
             setPlaying(value) {
                 if (disposed)
                     return;

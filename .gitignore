@@ -38,6 +38,7 @@ coverage
 /public/assets/fated-guests/
 /public/assets/ui/
 /public/assets/portraits/
+/public/assets/images/
 
 # Asset preparation workspace
 /.scene-updates/

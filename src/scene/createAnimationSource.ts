@@ -7,6 +7,7 @@ import { createCutsceneGraph } from "@/spine/createCutsceneGraph";
 import { createCutsceneTimeline } from "./createCutsceneTimeline";
 import { validateScreenshotSize } from "./captureScreenshot";
 import { hideSceneLayers } from "./createSceneLayers";
+import { getLoopDuration } from "./getLoopDuration";
 import { Application, Container, Renderer } from "pixi.js";
 
 export interface AnimationSource {
@@ -118,13 +119,8 @@ export function createAnimationSource(
         timeline = createCutsceneTimeline(scene, graph);
         initialize?.(graph);
 
-        const durations = [...graph.spines.values()].map((spine) => {
-            const track = [...spine.state.tracks].reverse().find((entry) => entry?.loop);
-            return track?.animation ? track.animation.duration / Math.max(1e-12, spine.state.timeScale * track.timeScale) : 0;
-        });
-
         const cycle = typeof cycleSeconds === "function" ? cycleSeconds() : cycleSeconds;
-        const duration = timeline.duration ?? cycle ?? scene.timeline.propertyPeriodSeconds ?? Math.max(1 / 60, ...durations);
+        const duration = timeline.duration ?? cycle ?? getLoopDuration(scene, graph);
 
         if (!Number.isFinite(duration) || duration <= 0)
             throw new Error("The animation has no usable duration.");
