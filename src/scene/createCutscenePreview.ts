@@ -43,6 +43,7 @@ export interface CutscenePreview {
     createExport(options: ScreenshotOptions, signal: AbortSignal): Promise<AnimationSource>;
     setLooping(value: boolean): void;
     setVolume(value: number): void;
+    setStopAfterCycle(value: boolean): void;
 }
 
 export async function createCutscenePreview(
@@ -53,7 +54,8 @@ export async function createCutscenePreview(
     onError: (error: unknown) => void,
     language: CutsceneVoiceLanguage = "JP",
     onZoomChange?: (value: number) => void,
-    deferScene = false
+    deferScene = false,
+    onComplete?: () => void
 ): Promise<CutscenePreview> {
     const controller = new AbortController();
     const mediaPool = createSceneMediaPool();
@@ -82,6 +84,9 @@ export async function createCutscenePreview(
     let graphKey: string | undefined;
     let layers: SceneLayers | undefined;
     let looping = false;
+    let stopAfterCycle = false;
+    let cycleEnd: number | undefined;
+    let completed = false;
 
     function dispose() {
         if (disposed)
@@ -149,7 +154,17 @@ export async function createCutscenePreview(
         onChange(snapshot);
     }
 
-    function advance() {
+    function resetCycleEnd() {
+        const period = stopAfterCycle && timeline?.duration === null
+            ? getLoopDuration(scene, graph!)
+            : undefined;
+
+        cycleEnd = period === undefined
+            ? undefined
+            : (Math.floor(timeline!.time / period + 1e-10) + 1) * period;
+    }
+
+    function advance(natural = false) {
         const now = performance.now();
 
         if (!playing)
@@ -163,14 +178,18 @@ export async function createCutscenePreview(
             : Math.max(0, now - last) / 1000 * speed;
 
         const nextTime = timeline!.time + delta;
-        timeline!.advance(delta);
+        const duration = timeline!.duration;
+        const end = duration ?? cycleEnd;
+
+        timeline!.advance(end === undefined
+            ? delta
+            : Math.max(0, Math.min(delta, end - timeline!.time)));
+
         last = now;
 
-        const duration = timeline!.duration;
-
-        if (playing && duration !== null && timeline!.time >= duration)
+        if (playing && end !== undefined && timeline!.time >= end)
         {
-            if (looping && duration > 0)
+            if (looping && !stopAfterCycle && duration !== null && duration > 0)
             {
                 timeline!.seek(nextTime % duration);
                 timeline!.resume();
@@ -180,6 +199,13 @@ export async function createCutscenePreview(
             {
                 playing = false;
                 timeline!.pause();
+                completed = natural && stopAfterCycle;
+
+                if (stopAfterCycle)
+                {
+                    audio?.pause();
+                    audioRunning = false;
+                }
             }
         }
     }
@@ -198,8 +224,14 @@ export async function createCutscenePreview(
 
         try
         {
-            advance();
+            advance(true);
             draw();
+
+            if (completed)
+            {
+                completed = false;
+                onComplete?.();
+            }
 
             if (!disposed)
                 frame = requestAnimationFrame(tick);
@@ -222,7 +254,7 @@ export async function createCutscenePreview(
             {
                 audio?.pause();
                 if (!wasHidden)
-                    advance();
+                    advance(true);
 
                 wasHidden = true;
                 last = performance.now();
@@ -257,6 +289,8 @@ export async function createCutscenePreview(
     function command(action: () => void) {
         if (disposed)
             throw new Error("Cutscene preview has been disposed.");
+
+        completed = false;
 
         action();
         draw();
@@ -324,10 +358,11 @@ export async function createCutscenePreview(
             audio?.pause();
             audioRunning = false;
 
-            const duration = timeline!.duration;
-            if (restart || (duration !== null && timeline!.time >= duration))
+            const end = timeline!.duration ?? cycleEnd;
+            if (restart || (end !== undefined && timeline!.time >= end))
                 timeline!.seek(0);
 
+            resetCycleEnd();
             timeline!.pause();
             playing = false;
         });
@@ -480,6 +515,7 @@ export async function createCutscenePreview(
             const loading: Promise<void>[] = [];
 
             commandVersion++;
+            completed = false;
             audio?.pause();
             audioRunning = false;
             playing = false;
@@ -578,6 +614,9 @@ export async function createCutscenePreview(
                 graphKey = key;
                 graph = nextGraph;
                 timeline = nextTimeline;
+
+                resetCycleEnd();
+
                 resources = nextResources;
                 audioResources = nextAudioResources;
                 audio = nextAudio;
@@ -681,8 +720,12 @@ export async function createCutscenePreview(
                     audioRunning = false;
 
                     const duration = timeline!.duration;
+                    if (stopAfterCycle && duration === null)
+                        cycleEnd = getLoopDuration(scene, graph!);
 
-                    if (duration !== null && timeline!.time >= duration)
+                    const end = duration ?? cycleEnd;
+
+                    if (end !== undefined && timeline!.time >= end)
                     {
                         timeline!.pause();
                         playing = false;
@@ -769,6 +812,18 @@ export async function createCutscenePreview(
 
                 volume = value;
                 volumeControl?.setVolume(value);
+            },
+            setStopAfterCycle(value) {
+                if (value === stopAfterCycle)
+                    return;
+
+                command(() => {
+                    if (!document.hidden)
+                        advance();
+
+                    stopAfterCycle = value;
+                    resetCycleEnd();
+                });
             }
         };
     }

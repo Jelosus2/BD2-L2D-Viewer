@@ -104,6 +104,20 @@ onBeforeUnmount(() => {
                             </span>
                         </span>
                     </label>
+                    <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-700 bg-gray-800/60 p-4">
+                        <input
+                            type="checkbox"
+                            class="mt-1 h-4 w-4 shrink-0 accent-indigo-400"
+                            :checked="store.autoAdvanceFatedGuests"
+                            @change="store.setAutoAdvanceFatedGuests(($event.target as HTMLInputElement).checked)"
+                        >
+                        <span>
+                            <span class="block font-medium text-white">Play next Fated Guest animation</span>
+                            <span class="mt-1 block text-sm text-gray-400">
+                                Play each animation or loop cycle once, then continue through the list and return to the first entry. Takes priority over repeat for Fated Guests.
+                            </span>
+                        </span>
+                    </label>
                     <fieldset class="space-y-3">
                         <legend class="mb-2 font-medium text-white">Loading</legend>
 

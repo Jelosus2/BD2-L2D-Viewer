@@ -7,6 +7,7 @@ export type AudioLanguage = VoiceLanguage;
 type PersistedSettings = {
     audioLanguage: AudioLanguage;
     autoPlayAndLoop: boolean;
+    autoAdvanceFatedGuests: boolean;
     loadBackgrounds: boolean;
     loadAudio: boolean;
     volume: number;
@@ -16,6 +17,7 @@ const SETTINGS_STORAGE_KEY = "bd2-l2d-viewer-settings";
 const DEFAULT_SETTINGS: PersistedSettings = {
     audioLanguage: "JP",
     autoPlayAndLoop: true,
+    autoAdvanceFatedGuests: false,
     loadBackgrounds: true,
     loadAudio: true,
     volume: 1
@@ -45,6 +47,7 @@ function loadSettings(): PersistedSettings {
                 ? parsedSettings.audioLanguage
                 : "JP",
             autoPlayAndLoop: parsedSettings.autoPlayAndLoop !== false,
+            autoAdvanceFatedGuests: parsedSettings.autoAdvanceFatedGuests === true,
             loadBackgrounds: parsedSettings.loadBackgrounds !== false,
             loadAudio: parsedSettings.loadAudio !== false,
             volume: typeof parsedSettings.volume === "number" && Number.isFinite(parsedSettings.volume)
@@ -78,6 +81,11 @@ export const useSettingsStore = defineStore("settingsStore", {
         },
         setAutoPlayAndLoop(value: boolean) {
             this.autoPlayAndLoop = value;
+
+            persistSettings(this.$state);
+        },
+        setAutoAdvanceFatedGuests(value: boolean) {
+            this.autoAdvanceFatedGuests = value;
 
             persistSettings(this.$state);
         },

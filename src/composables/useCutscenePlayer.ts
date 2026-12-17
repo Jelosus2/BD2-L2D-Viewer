@@ -11,12 +11,13 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import { useViewerStore } from "@/stores/viewerStore";
 import { applyImportedCutscene } from "@/data/applyImportedSpine";
 import { applyLoadingPreferences } from "@/scene/applyLoadingPreferences";
-import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { onBeforeUnmount, ref, shallowRef, watch, computed } from "vue";
 
 export function useCutscenePlayer(
     host: Ref<HTMLDivElement | null>,
     entry: Readonly<Ref<CutscenePreviewEntry | undefined>>,
-    preset?: Readonly<Ref<ImportedSpinePreset | undefined>>
+    preset?: Readonly<Ref<ImportedSpinePreset | undefined>>,
+    onComplete?: () => boolean
 ) {
     const settings = useSettingsStore();
     const store = useViewerStore();
@@ -27,6 +28,7 @@ export function useCutscenePlayer(
     const layers = shallowRef<CutscenePreview["layers"]>();
     const zoom = ref(1);
     const scenes = new Map<string, CutsceneScene>();
+    const autoAdvance = computed(() => store.mode === "dating" && settings.autoAdvanceFatedGuests);
 
     let lifetime: AbortController | undefined;
     let request: AbortController | undefined;
@@ -35,6 +37,7 @@ export function useCutscenePlayer(
     let creating: Promise<CutscenePreview> | undefined;
     let currentScene: CutsceneScene | undefined;
     let appliedPreset: ImportedSpinePreset | undefined;
+    let continuePlayback = false;
 
     function invalidate() {
         request?.abort();
@@ -46,6 +49,7 @@ export function useCutscenePlayer(
     }
 
     function close() {
+        continuePlayback = false;
         request?.abort();
         request = undefined;
         lifetime?.abort();
@@ -91,6 +95,8 @@ export function useCutscenePlayer(
     }
 
     async function load(preserve = false) {
+        const continuation = continuePlayback && autoAdvance.value;
+        continuePlayback = false;
         const previous = preserve && status.value === "Ready" ? { ...state.value } : undefined;
 
         invalidate();
@@ -157,7 +163,15 @@ export function useCutscenePlayer(
                 }, language, (value) => {
                     if (lifetime === owner && !owner.signal.aborted)
                         zoom.value = value;
-                }, true).then((created) => {
+                }, true, () => {
+                    if (lifetime !== owner || status.value !== "Ready" || !autoAdvance.value)
+                        return;
+
+                    continuePlayback = true;
+
+                    if (!onComplete?.())
+                        continuePlayback = false;
+                }).then((created) => {
                     if (lifetime !== owner || owner.signal.aborted)
                     {
                         created.dispose();
@@ -177,7 +191,8 @@ export function useCutscenePlayer(
 
             created.setSpeed(store.speed);
             created.setVolume(settings.volume);
-            created.setLooping(settings.autoPlayAndLoop);
+            created.setLooping(settings.autoPlayAndLoop && !autoAdvance.value);
+            created.setStopAfterCycle(autoAdvance.value);
 
             if (selectedPreset !== appliedPreset)
                 created.resetView();
@@ -193,7 +208,7 @@ export function useCutscenePlayer(
             zoom.value = created.zoom;
             status.value = "Ready";
 
-            if (previous ? previous.playing : settings.autoPlayAndLoop)
+            if (continuation || (previous ? previous.playing : settings.autoPlayAndLoop))
                 await created.play(true);
         }
         catch (reason)
@@ -231,8 +246,11 @@ export function useCutscenePlayer(
         void control((current) => current.setSpeed(value));
     });
 
-    watch(() => settings.autoPlayAndLoop, (value) => {
-        void control((current) => current.setLooping(value));
+    watch([() => settings.autoPlayAndLoop, autoAdvance], ([repeat, next]) => {
+        void control((current) => {
+            current.setLooping(repeat && !next);
+            current.setStopAfterCycle(next);
+        });
     });
 
     watch(() => settings.volume, (value) => player?.setVolume(value));
@@ -250,7 +268,7 @@ export function useCutscenePlayer(
             return load();
         },
         toggle: () => control((current) => state.value.playing ? current.pause() : current.play()),
-        play: () => control((current) => current.play()),
+        play: (automatic = false) => control((current) => current.play(automatic)),
         pause: () => control((current) => current.pause()),
         seek: (time: number, preview = false) => control((current) => current.seek(time, preview)),
         zoomBy: (factor: number) => {

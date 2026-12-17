@@ -158,7 +158,7 @@ const activePreset = computed<ImportedSpinePreset | undefined>(() => {
 });
 
 const standing = useStandingPlayer(host, standingEntry, localScene, activePreset);
-const cutscene = useCutscenePlayer(host, cinematicEntry, activePreset);
+const cutscene = useCutscenePlayer(host, cinematicEntry, activePreset, advanceFatedAnimation);
 const { active: fullscreen, toggle: toggleFullscreen } = useCanvasFullscreen(canvasFrame);
 
 const { animations, voiceLoading } = standing;
@@ -692,6 +692,33 @@ function compareEntries(a: StandingPreviewEntry, b: StandingPreviewEntry) {
     }
 
     return sortOrder.value === "name-desc" ? -alphabetical : alphabetical;
+}
+
+function advanceFatedAnimation(): boolean {
+    if (
+        !isDating.value || !settingsStore.autoAdvanceFatedGuests || animationPickerOpen.value ||
+        settingsOpen.value || screenshotOpen.value || animationExportOpen.value || scrubbing.value
+    )
+    {
+        return false;
+    }
+
+    const options = fatedOptions.value;
+    const index = options.findIndex(option => option.id === viewerStore.fatedId);
+
+    if (index < 0 || !options.length)
+        return false;
+
+    const next = options[(index + 1) % options.length];
+
+    if (next.id === viewerStore.fatedId)
+    {
+        void cutscene.play(true);
+        return false;
+    }
+
+    viewerStore.fatedId = next.id;
+    return true;
 }
 
 function selectAnimation(id: string) {
